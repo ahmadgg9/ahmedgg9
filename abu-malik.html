@@ -732,6 +732,33 @@ table.prog tbody th{background:color-mix(in srgb,var(--surface) 92%,transparent)
 .grades button{border-radius:16px;background:var(--glass)}
 .pulse{background:var(--grad)}
 .celebrate{border-radius:22px;background:var(--glass);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+
+/* ==== critique fixes ==== */
+/* 1 · empty day total and zero stats read as calm, not broken */
+.daytime .big.zero{font-family:var(--font-body);font-size:22px;font-weight:600;background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--muted);padding-block:2px}
+.daytime .big.zero::after{content:"اضغط ▶ على أي مهمة ليبدأ العد";display:block;margin-top:6px;font-size:13px;font-weight:400}
+#dayBar:empty{display:none}
+.stat.zero b{color:color-mix(in srgb,var(--muted) 75%,transparent);font-family:var(--font-body);font-weight:500}
+.stat.zero::before{opacity:.12;filter:grayscale(1)}
+/* 7 · the light sits behind the number, not in the far corner */
+.stat::before{inset-inline-end:auto;inset-inline-start:-34px;top:-46px;width:130px;height:130px}
+/* 3 · legend only when there is time to explain */
+.legend:empty{display:none}
+/* 4 · empty holders take no room */
+.page>div:empty,.page>.sec>div:empty:not(.list):not(.habits):not(.dump){display:none}
+/* 5 · tab bar sits with the content on wide screens */
+nav.bottom{max-width:640px;margin-inline:auto}
+/* 6 · "nothing here" is a quiet line, not a full card */
+.list:has(>.empty:only-child){background:transparent;border:1px dashed var(--line);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.list>.empty:only-child{padding:10px 14px;font-size:13.5px;text-align:start}
+/* 8 · no resize grip; the box grows with what you type */
+.dump textarea{resize:none;overflow:hidden}
+/* 9 · small text big enough to read outdoors */
+.habit .wk,.wk7 .wd,.mt .when span,.legend,.tl-lbl,.kb span,table.prog td small{font-size:12.5px}
+.chip{font-size:12.5px}
+:root{--muted:#A3A9C2}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--muted:#4E5270}}
+:root[data-theme="light"]{--muted:#4E5270}
 </style>
 
 <div class="wrap">
@@ -1088,24 +1115,24 @@ function renderHeader() {
   let hij = "";
   try { hij = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura-nu-arab", { day: "numeric", month: "long", year: "numeric" }).format(d); } catch (e) { }
   const greg = new Intl.DateTimeFormat("ar-u-ca-gregory-nu-arab", { day: "numeric", month: "long" }).format(d);
-  $("#dateline").textContent = `${WD[d.getDay()]} ${greg}${hij ? " · " + hij : ""}`;
+  $("#dateline").textContent = `${WD[d.getDay()]} ${greg}${hij ? "، " + hij : ""}`;
   renderTick();
   const open = S.items.filter(x => !x.done && x.kind === "task");
   const late = open.filter(x => taskStatus(x).k === "late").length;
   const tod = open.filter(x => taskStatus(x).k === "today").length;
   const mt = S.items.filter(x => !x.done && x.kind === "meeting" && x.date === today()).length;
   $("#stats").innerHTML = `
-    <div class="stat ${late ? "late" : ""}"><b class="num">${ar(late)}</b><span>متأخرة</span></div>
-    <div class="stat"><b class="num">${ar(tod)}</b><span>مهام اليوم</span></div>
-    <div class="stat"><b class="num">${ar(mt)}</b><span>اجتماعات اليوم</span></div>`;
+    <div class="stat ${late ? "late" : "zero"}"><b class="num">${ar(late)}</b><span>متأخرة</span></div>
+    <div class="stat${tod ? "" : " zero"}"><b class="num">${ar(tod)}</b><span>مهام اليوم</span></div>
+    <div class="stat${mt ? "" : " zero"}"><b class="num">${ar(mt)}</b><span>اجتماعات اليوم</span></div>`;
 }
 function renderTick() {
   const per = { work: 0, biz: 0, pers: 0, fam: 0 };
   S.items.forEach(t => { const s = secsToday(t); if (s) per[t.area || "pers"] = (per[t.area || "pers"] || 0) + s; });
   const tot = Object.values(per).reduce((a, b) => a + b, 0);
-  $("#dayTotal").textContent = fmtDur(tot);
+  $("#dayTotal").textContent = fmtDur(tot); $("#dayTotal").classList.toggle("zero", tot < 60);
   $("#dayBar").innerHTML = tot ? AREA_KEYS.filter(k => per[k]).map(k => `<span class="a-${k}" style="width:${(per[k] / tot * 100).toFixed(2)}%;background:var(--a)"></span>`).join("") : "";
-  $("#dayLegend").innerHTML = AREA_KEYS.map(k => `<span class="a-${k}"><i style="background:var(--a)"></i>${AREAS[k].label} ${per[k] ? fmtDur(per[k]) : "—"}</span>`).join("");
+  $("#dayLegend").innerHTML = AREA_KEYS.filter(k => per[k] >= 60).map(k => `<span class="a-${k}"><i style="background:var(--a)"></i>${AREAS[k].label} ${per[k] ? fmtDur(per[k]) : "—"}</span>`).join("");
   const r = S.items.find(x => x.active && !x.done);
   const rt = $("#runClock"); if (r && rt) rt.textContent = fmtClock(secsToday(r));
 }
@@ -2815,10 +2842,9 @@ function setupDumpHighlight() {
     const v = ta.value; let out = "", last = 0, m; re.lastIndex = 0;
     while ((m = re.exec(v))) { if (!m[0]) { re.lastIndex++; continue; }
       out += esc(v.slice(last, m.index)) + `<mark class="${m[1] ? "k-m" : m[2] ? "k-d" : "k-p"}">${esc(m[0])}</mark>`; last = m.index + m[0].length; }
-    hl.innerHTML = out + esc(v.slice(last)) + "\n"; hl.scrollTop = ta.scrollTop;
+    hl.innerHTML = out + esc(v.slice(last)) + "\n"; ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 320) + "px"; hl.scrollTop = ta.scrollTop;
   };
   ta.addEventListener("input", paint); ta.addEventListener("scroll", () => { hl.scrollTop = ta.scrollTop; });
-  new MutationObserver(paint).observe(ta, { attributes: true });
   const sync = () => paint(); setInterval(() => { if (hl.dataset.v !== ta.value) { hl.dataset.v = ta.value; sync(); } }, 400);
   paint();
 }
