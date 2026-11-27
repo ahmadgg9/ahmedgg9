@@ -2,7 +2,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Noto+Kufi+Arabic:wght@500;600;700&family=Readex+Pro:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
 <style>
 /* Layout: one mobile column, hub sub-tabs, bottom bar. Direction "ليل الرياض": deep navy night, warm gold lamplight, each life area keeps its own hue */
 :root{
@@ -845,6 +845,154 @@ nav.bottom button.on svg{animation:hop .55s cubic-bezier(.34,1.56,.64,1)}
 .check.on.pop::after,.habit.on.pop .check::after{content:"";position:absolute;inset:-4px;border-radius:12px;border:2px solid var(--ok);animation:burst .6s ease-out forwards}
 @keyframes burst{to{transform:scale(2.2);opacity:0}}
 .check{overflow:visible}
+
+/* ==================== CALM PRO: final layer ====================
+   One typeface, solid surfaces, one flat sky accent, color only where it carries meaning,
+   motion only in answer to a touch. Everything above stays for structure; this decides the look. */
+:root{
+  --bg:#0F1A22; --surface:#17242E; --surface2:#203140; --ink:#E8EEF2; --muted:#93A4B2; --line:#283A49;
+  --accent:#38BDF8; --accent2:#38BDF8; --on-accent:#04202E; --glow:rgba(56,189,248,.22);
+  --deep:#0B2433; --on-deep:#F2F7FA; --deep-muted:#9FB6C4;
+  --work:#7DA2F5; --biz:#F0B458; --pers:#5CC795; --fam:#E67FAF; --ok:#4CC38A; --danger:#F07580;
+  --glass:var(--surface); --grad:linear-gradient(var(--accent),var(--accent));
+  --shadow:none; --r:16px;
+  --font-display:"IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif;
+  --font-body:"IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif;
+  --stars:0;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){
+  --bg:#F5F8FA; --surface:#FFFFFF; --surface2:#EEF3F6; --ink:#0E2230; --muted:#56697A; --line:#DCE5EB;
+  --accent:#0284C7; --accent2:#0284C7; --on-accent:#FFFFFF; --glow:rgba(2,132,199,.16);
+  --deep:#0E2230; --on-deep:#F2F7FA; --deep-muted:#A9BDCA;
+  --work:#3D6DD8; --biz:#C47A12; --pers:#1F8A5B; --fam:#BE4A80; --ok:#1F8A5B; --danger:#D23A4A;
+  --shadow:0 1px 2px rgba(14,34,48,.05);
+  color-scheme:light;
+}}
+:root[data-theme="light"]{
+  --bg:#F5F8FA; --surface:#FFFFFF; --surface2:#EEF3F6; --ink:#0E2230; --muted:#56697A; --line:#DCE5EB;
+  --accent:#0284C7; --accent2:#0284C7; --on-accent:#FFFFFF; --glow:rgba(2,132,199,.16);
+  --deep:#0E2230; --on-deep:#F2F7FA; --deep-muted:#A9BDCA;
+  --work:#3D6DD8; --biz:#C47A12; --pers:#1F8A5B; --fam:#BE4A80; --ok:#1F8A5B; --danger:#D23A4A;
+  --shadow:0 1px 2px rgba(14,34,48,.05);
+  color-scheme:light;
+}
+/* calm background: no sky, no stars, no rays */
+body{background:var(--bg);font-family:var(--font-body)}
+body::after,.sky-fx,.hello::before,.hello::after,.running::before,.stat::before{display:none!important;animation:none!important}
+body::before{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}
+
+/* type: one family, three weights, one scale (28 / 20 / 16 / 14 / 12.5) */
+h1,h2,h3,.num,.stat b,.daytime .big,.kcal .big,.qpage,.wl-count,.running .t,.mt .when b,.flash .q,.flash .term,.wl-name,.dname,.pcard .nm,.recipe .dish,.lam .txt{font-family:var(--font-body)!important}
+h1{font-weight:700;letter-spacing:0}
+h2{font-size:18px;font-weight:600}
+h3{font-size:15px;font-weight:600}
+.ph{padding-top:20px}
+.ph h1,.hello h1,.hello h1 .gold,.gold,.daytime .big,.kcal .big,.qpage,.flash .term{background:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important;animation:none!important}
+.ph h1{font-size:26px;color:var(--ink)}
+.hello h1{font-size:24px;font-weight:600;color:var(--ink)}
+.hello h1 .gold,.gold{color:var(--accent)}
+.daytime .big{font-size:40px;font-weight:600;color:var(--ink);letter-spacing:0}
+.stat b{font-size:24px;font-weight:600}
+.kcal .big{color:var(--ink);font-size:38px;font-weight:600}
+.qpage{color:var(--pers)}
+.flash .term{color:var(--ink)}
+.running .t{font-size:44px;font-weight:600;color:#fff;text-shadow:none;letter-spacing:.01em}
+.mt .when b{font-size:18px;font-weight:600}
+
+/* surfaces: solid, one border, tiny shadow in light only */
+.card,.list,.stat,.dcard,.fcard,.lam,.recipe,.pcard,.habit,details.fold>summary,details.fold>.body,.exp-card,.kitchen-hero,.empty.card,.dump-hl,.sheet,nav.bottom,.seg,.tabs button,.btn.ghost,.grades button,.banner,.celebrate{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.card,.list,.stat,.dcard,.fcard,.lam,.recipe,.pcard,.habit,details.fold>summary,.exp-card,.kitchen-hero,.empty.card{background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+details.fold>.body{background:var(--surface)}
+.card,.list,.dcard,.fcard,.lam,.recipe,.pcard,.exp-card,.kitchen-hero{border-radius:16px}
+details.fold>summary{border-radius:16px}details.fold[open]>summary{border-radius:16px 16px 0 0}details.fold>.body{border-radius:0 0 16px 16px}
+.stat{border-radius:14px;padding:12px;animation:none!important}
+.stat b{color:var(--ink)}
+.stat.late b{color:var(--danger);text-shadow:none}
+.qcard{background:var(--surface)}
+.review{background:var(--surface);border:1.5px solid var(--accent)}
+.weekcta{border-color:var(--line)}
+
+/* the main input */
+.dump textarea,.dump-hl{border-radius:16px}
+.dump-hl{background:var(--surface);box-shadow:var(--shadow);border-color:var(--line)}
+.dump textarea{border:1px solid var(--line)}
+.dump textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--glow)}
+.dump .send{border-radius:12px;background:var(--surface2);color:var(--muted);box-shadow:none;animation:none!important;transition:background-color .2s,color .2s}
+.dump.has-text .send{background:var(--accent);color:var(--on-accent)}
+.dump .send svg,.dump.has-text .send svg{animation:none!important}
+
+/* buttons: flat, no glow, no 3D lip */
+.btn{border-radius:12px;background:var(--surface2);box-shadow:none}
+.btn.pri,.running .btn.pri{background:var(--accent);color:var(--on-accent);box-shadow:none;font-weight:600}
+.btn.pri:active:not([disabled]){transform:scale(.98);box-shadow:none}
+.btn.ghost{background:transparent;border:1px solid var(--line)}
+.btn.danger{background:var(--danger);color:#fff}
+input[type=text],input[type=search],input[type=password],input[type=date],input[type=time],input[type=number],textarea,select{border-radius:12px;background:var(--surface);border-color:var(--line)}
+input:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--glow)}
+
+/* tabs and segments */
+.tabs button{background:var(--surface);border:1px solid var(--line);color:var(--muted);box-shadow:none}
+.tabs button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent);box-shadow:none}
+.seg{background:var(--surface2);border:0;border-radius:12px}
+.seg button.on{background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.subnav{background:var(--bg)}
+
+/* color only where it means something: area = a small dot, state = red/green */
+.chip{background:var(--surface2);color:var(--muted);border-radius:999px;font-size:12.5px;box-shadow:none}
+.chip.area{background:var(--surface2);color:var(--muted);box-shadow:none}
+.chip.area .dot{background:var(--a)}
+.st-today,.st-late{box-shadow:none}
+.bar span{background-image:none!important;box-shadow:none}
+#dayBar span{box-shadow:none}
+.legend i{box-shadow:none}
+.check.on{background:var(--ok);border-color:var(--ok);box-shadow:none}
+.habit{border-radius:14px}
+.habit.on{background:color-mix(in srgb,var(--ok) 8%,var(--surface));border-color:color-mix(in srgb,var(--ok) 40%,var(--line));box-shadow:var(--shadow)}
+.it .play,.play{background:var(--surface2);color:var(--accent);animation:none}
+.play.live{background:var(--accent);color:var(--on-accent);animation:none;box-shadow:none}
+.wk7 .wd.on i{animation:none;--sweep:100%;filter:none}
+.chip.pr{animation:none;background:color-mix(in srgb,var(--ok) 14%,transparent)}
+#engStreak:not(:empty)::before{animation:none}
+.mt.soon{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+
+/* running timer: one solid deep card */
+.running{background:var(--deep);border:0;box-shadow:none;border-radius:16px}
+.running .btn{background:rgba(255,255,255,.12);color:#fff}
+.running .btn.pri{background:#fff;color:var(--deep)}
+
+/* tab bar: solid, quiet; the sliding pill stays */
+nav.bottom{background:color-mix(in srgb,var(--surface) 96%,transparent);border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 24px -12px rgba(0,0,0,.35)}
+nav.bottom button{border-radius:14px}
+.nav-ind{border-radius:14px;background:var(--accent);box-shadow:none}
+nav.bottom button.on svg{animation:hop2 .4s var(--ease)}
+@keyframes hop2{40%{transform:translateY(-3px) scale(1.06)}}
+
+/* section counts sit next to their heading */
+.sec-h{justify-content:flex-start;align-items:baseline}
+.sec-h>:last-child:not(.count):not(:first-child){margin-inline-start:auto}
+.sec-h .count{background:none;min-width:0;height:auto;padding:0;font-size:14px;font-weight:500;color:var(--muted);display:inline}
+
+/* odd habit count: the last one takes the full row on phones */
+@media (max-width:520px){.habits>.habit:last-child:nth-child(odd){grid-column:1/-1}}
+
+/* toast and sheets */
+.toast{background:var(--deep);color:var(--on-deep);border:0;border-radius:12px;box-shadow:0 8px 24px -8px rgba(0,0,0,.35);font-size:14px;bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+.sheet{background:var(--bg);border-radius:20px 20px 0 0}
+.sheet-back{background:rgba(5,12,18,.45)}
+.celebrate{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px -12px rgba(0,0,0,.35);font-family:var(--font-body)}
+
+/* wallet cards: solid area color, no sheen; tilt on touch stays */
+.wallet{border-radius:16px;border:0;background-image:linear-gradient(150deg,var(--a),color-mix(in srgb,var(--a) 72%,#000));background-size:100% 100%;background-position:0 0;box-shadow:0 10px 24px -16px rgba(0,0,0,.6)}
+.wallet:hover,.wallet.tilt{background-position:0 0;box-shadow:0 14px 28px -16px rgba(0,0,0,.6)}
+
+/* motion only answers a touch: calm page entrance, soft ripple */
+@keyframes riseCalm{from{opacity:0;transform:translateY(6px)}}
+.page.on>*,.page.on .stats{animation:riseCalm .3s var(--ease) both}
+.page.on>*:nth-child(n){animation-delay:0s}
+.rip{background:radial-gradient(circle,color-mix(in srgb,var(--accent) 30%,transparent),transparent 70%);animation:rip2 .5s ease-out forwards}
+@keyframes rip2{to{transform:scale(16);opacity:0}}
 </style>
 
 <div class="wrap">
@@ -2948,7 +3096,6 @@ function setupSky() {
   const fx = document.createElement("div"); fx.className = "sky-fx"; fx.setAttribute("aria-hidden", "true");
   let h = "";
   for (let i = 0; i < 46; i++) h += `<i style="left:${(Math.random() * 100).toFixed(1)}%;top:${(Math.random() * 70).toFixed(1)}%;--d:${(2 + Math.random() * 4).toFixed(1)}s;--dl:${(-Math.random() * 5).toFixed(1)}s;transform:scale(${(.5 + Math.random()).toFixed(2)})"></i>`;
-  fx.innerHTML = h + "<b></b><b></b>"; document.body.prepend(fx);
   const inBar = $("nav.bottom .in"); if (inBar && !inBar.querySelector(".nav-ind")) { const ind = document.createElement("span"); ind.className = "nav-ind"; ind.setAttribute("aria-hidden", "true"); inBar.prepend(ind); }
   moveNavInd(); addEventListener("resize", moveNavInd);
 }
