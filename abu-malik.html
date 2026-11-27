@@ -474,6 +474,88 @@ button:active,.btn:active,.habit:active,.dcp:active{transform:scale(.97)}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg);opacity:.9}}
 @keyframes celebrate{0%{opacity:0;transform:translate(-50%,-40%) scale(.9)}12%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-56%)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ==== visual polish, one idea borrowed from each of 10 apps. Motion and color only: no layout, order or wording changes ==== */
+@property --sweep{syntax:"<percentage>";inherits:false;initial-value:0%}
+
+/* 1 · Things 3: a finished task strikes through and slides away instead of vanishing */
+.it.completing{animation:finish .42s var(--ease) forwards;pointer-events:none}
+.it.completing .ttl{background:linear-gradient(currentColor,currentColor) no-repeat right 55%/0 1.5px;animation:strike .26s ease-out forwards;color:var(--muted)}
+.it.completing .icon-btn[data-act="done"],.it.completing .check{background:var(--ok);border-color:var(--ok);color:var(--on-accent);animation:pop .4s var(--ease)}
+@keyframes strike{to{background-size:100% 1.5px}}
+@keyframes finish{0%,55%{opacity:1;transform:none}100%{opacity:0;transform:translateX(-26px)}}
+
+/* 2 · Todoist: words the notebook understands light up while you type */
+.dump-hl{position:absolute;inset:0;border:1.5px solid transparent;border-radius:16px;padding:14px 14px 14px 58px;font-size:16px;line-height:1.6;white-space:pre-wrap;overflow-wrap:break-word;color:transparent;overflow:hidden;pointer-events:none;background:var(--surface);font-family:var(--font-body)}
+.dump-hl mark{color:transparent;border-radius:6px;box-shadow:0 0 0 2px var(--hl);background:var(--hl);animation:hlin .3s ease-out}
+.dump-hl .k-d{--hl:color-mix(in srgb,var(--pers) 32%,transparent)}
+.dump-hl .k-p{--hl:color-mix(in srgb,var(--work) 32%,transparent)}
+.dump-hl .k-m{--hl:color-mix(in srgb,var(--biz) 34%,transparent)}
+.dump.hl textarea{position:relative;background:transparent;z-index:1;font-family:var(--font-body);line-height:1.6}
+@keyframes hlin{from{background:transparent;box-shadow:0 0 0 2px transparent}}
+
+/* 3 · Structured: meetings take their area's color, and the next one within the hour breathes */
+.mt[class*="a-"] .when b{color:var(--a)}
+.mt.soon{background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--a,var(--accent)) 10%,transparent))}
+.mt.soon .when{position:relative}
+.mt.soon .when::after{content:"";position:absolute;top:-2px;inset-inline-start:2px;width:8px;height:8px;border-radius:50%;background:var(--a,var(--accent));animation:beacon 1.8s ease-out infinite}
+@keyframes beacon{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--a,var(--accent)) 60%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
+
+/* 4 · Apple Fitness: training days close like activity rings, numbers roll to their new value */
+.wk7 .wd.on i{background:conic-gradient(var(--ok) var(--sweep),color-mix(in srgb,var(--ok) 18%,transparent) 0);border-color:transparent;
+  -webkit-mask:radial-gradient(circle,transparent 38%,#000 40%);mask:radial-gradient(circle,transparent 38%,#000 40%);animation:ring 1s var(--ease) forwards;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--ok) 55%,transparent))}
+.wk7 .wd.on:nth-child(2) i{animation-delay:.06s}.wk7 .wd.on:nth-child(3) i{animation-delay:.12s}.wk7 .wd.on:nth-child(4) i{animation-delay:.18s}
+.wk7 .wd.on:nth-child(5) i{animation-delay:.24s}.wk7 .wd.on:nth-child(6) i{animation-delay:.3s}.wk7 .wd.on:nth-child(7) i{animation-delay:.36s}
+@keyframes ring{from{--sweep:0%}to{--sweep:100%}}
+.rolling{display:inline-block;animation:roll .5s var(--ease)}
+@keyframes roll{from{transform:translateY(35%);opacity:.3}}
+
+/* 5 · Hevy: a set that hits its target turns green, a short one turns amber, a new record shimmers */
+.sets input.hit{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 13%,var(--surface));color:var(--ok);font-weight:600}
+.sets input.miss{border-color:var(--biz);background:color-mix(in srgb,var(--biz) 10%,var(--surface))}
+.sets input.flash{animation:pop .4s var(--ease)}
+.chip.pr{background:linear-gradient(100deg,color-mix(in srgb,var(--ok) 14%,transparent) 30%,color-mix(in srgb,var(--accent) 45%,transparent) 50%,color-mix(in srgb,var(--ok) 14%,transparent) 70%) 0 0/250% 100%;animation:shimmer 2.2s linear infinite}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:-150% 0}}
+
+/* 6 · Copilot Money: bars grow in, one after the other, when a page opens */
+.fx-enter .catrow .bar span,.fx-enter .meter .bar span,.fx-enter .goal .bar span,.fx-enter .sec .bar span,.fx-enter #dayBar span{transform-origin:right;animation:grow .7s var(--ease) both}
+.fx-enter .catrow:nth-child(3) .bar span,.fx-enter .meter:nth-child(2) .bar span{animation-delay:.08s}
+.fx-enter .catrow:nth-child(4) .bar span,.fx-enter .meter:nth-child(3) .bar span{animation-delay:.16s}
+.fx-enter .catrow:nth-child(5) .bar span,.fx-enter .meter:nth-child(4) .bar span{animation-delay:.24s}
+.fx-enter .catrow:nth-child(n+6) .bar span{animation-delay:.32s}
+.bar span{box-shadow:0 0 10px -2px currentColor}
+@keyframes grow{from{transform:scaleX(0)}}
+
+/* 7 · Duolingo: main buttons have depth and press down; the streak has a living flame */
+.btn.pri{box-shadow:0 3px 0 color-mix(in srgb,var(--accent) 55%,#000),0 6px 16px var(--glow);transition:transform .1s,box-shadow .1s}
+.btn.pri:active:not([disabled]){transform:translateY(3px);box-shadow:0 0 0 color-mix(in srgb,var(--accent) 55%,#000),0 2px 8px var(--glow)}
+#engStreak:not(:empty){display:inline-flex;align-items:center;gap:6px;color:var(--biz);font-weight:600}
+#engStreak:not(:empty)::before{content:"";width:14px;height:18px;background:var(--biz);transform-origin:50% 100%;animation:flicker 1.4s ease-in-out infinite;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 18'%3E%3Cpath d='M7 0C8 4 13 6 13 11.5A6 6 0 0 1 1 11.5C1 8.5 3 7 4 5c.5 2 1.5 3 2.5 3C6 5 6 2.5 7 0z'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 18'%3E%3Cpath d='M7 0C8 4 13 6 13 11.5A6 6 0 0 1 1 11.5C1 8.5 3 7 4 5c.5 2 1.5 3 2.5 3C6 5 6 2.5 7 0z'/%3E%3C/svg%3E") center/contain no-repeat}
+@keyframes flicker{0%,100%{transform:scale(1) rotate(-2deg)}50%{transform:scale(1.12,.94) rotate(3deg);filter:brightness(1.25)}}
+
+/* 8 · Streaks: completing a habit floods the tile with color from the check */
+.habit{position:relative;overflow:hidden;isolation:isolate}
+.habit.on.pop::after{content:"";position:absolute;z-index:-1;inset-inline-start:22px;top:50%;width:30px;height:30px;margin:-15px;border-radius:50%;background:color-mix(in srgb,var(--ok) 35%,transparent);animation:flood .7s var(--ease) forwards}
+@keyframes flood{from{transform:scale(0);opacity:1}to{transform:scale(12);opacity:0}}
+
+/* 9 · Apple Wallet: cards tilt toward your finger and catch the light */
+.wallet{transform:perspective(700px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .25s var(--ease),box-shadow .25s;
+  background-image:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.16) 48%,transparent 60%),linear-gradient(150deg,color-mix(in srgb,var(--a) 30%,var(--surface)),color-mix(in srgb,var(--a) 10%,var(--surface)));
+  background-size:300% 100%,100% 100%;background-position:120% 0,0 0;background-repeat:no-repeat}
+.wallet:hover,.wallet.tilt{background-position:-20% 0,0 0;transition:transform .25s var(--ease),background-position .9s var(--ease),box-shadow .25s;box-shadow:0 14px 30px rgba(0,0,0,.28)}
+
+/* 10 · Notion: folds open softly instead of jumping */
+details.fold[open]>.body{animation:unfold .32s var(--ease)}
+details.fold>summary{transition:background-color .2s}
+details.fold>summary:hover{background:color-mix(in srgb,var(--accent) 5%,var(--surface))}
+@keyframes unfold{from{opacity:0;transform:translateY(-6px)}}
+
+/* ambient: a slow lamplight behind the greeting */
+.hello{position:relative;isolation:isolate}
+.hello::before{content:"";position:absolute;z-index:-1;top:-40px;inset-inline-start:-30px;width:240px;height:200px;border-radius:50%;background:radial-gradient(closest-side,var(--glow),transparent);animation:lamp 9s ease-in-out infinite alternate;pointer-events:none}
+@keyframes lamp{to{transform:translate(-40px,20px) scale(1.15);opacity:.7}}
 </style>
 
 <div class="wrap">
@@ -1206,7 +1288,7 @@ function renderToday() {
 function meetRow(t) {
   const conf = S.confirm === t.id ? `<div class="confirm"><p>${t.cal?.id ? "تحذف الاجتماع من الدفتر والتقويم؟" : "تحذف هذا الاجتماع نهائياً؟"}</p><button class="btn danger sm" data-act="delYes" data-id="${t.id}">نعم، احذف</button><button class="btn ghost sm" data-act="delNo">تراجع</button></div>` : "";
   const calSt = t.cal?.status === "added" ? `<span class="cal-ok">${IC.cal} في التقويم</span>` : `<span class="cal-no">غير مضاف</span><button class="btn sm ghost" data-act="calAdd" data-id="${t.id}">أضف للتقويم</button>`;
-  return `<div><div class="mt">
+  return `<div><div class="mt a-${t.area || "pers"}${meetSoon(t) ? " soon" : ""}">
     <div class="when">${t.time ? `<b class="num">${fmtTime(t.time).split(" ")[0]}</b><span>${fmtTime(t.time).split(" ")[1]}</span>` : `<b style="color:var(--danger)">؟</b><span>الوقت</span>`}</div>
     <div class="main grow" style="display:flex;flex-direction:column;gap:4px">
       <span class="ttl" style="font-weight:500;cursor:pointer" data-act="edit" data-id="${t.id}">${esc(t.title)}</span>
@@ -2140,7 +2222,7 @@ function exRowP(w, e) {
     inputs = `${w.kind === "w" ? `<div class="ex-in"><label class="f">الوزن (كجم)<input type="number" inputmode="decimal" step="0.5" min="0" data-ex="${w.id}" data-k="weight" value="${esc(e.weight ?? "")}" placeholder="${last?.weight ?? ""}"></label><span></span>
       ${vidBtn(w)}</div>` : `<div class="row" style="gap:6px">${vidBtn(w)}</div>`}
       <div class="f"><span class="small muted">${w.kind === "time" ? "الثواني" : "التكرارات"} لكل مجموعة${w.side ? " (" + esc(w.side) + ")" : ""}</span>
-      <div class="sets">${setsOf(w, e).map((v, i) => `<input type="number" inputmode="numeric" min="0" aria-label="المجموعة ${i + 1} ${unit}" data-ex="${w.id}" data-k="s" data-i="${i}" value="${esc(v ?? "")}" placeholder="${w.kind === "max" ? (last?.sets?.[i] ?? "") : w.reps}">`).join("")}</div></div>`;
+      <div class="sets">${setsOf(w, e).map((v, i) => `<input type="number" inputmode="numeric" min="0" aria-label="المجموعة ${i + 1} ${unit}" data-ex="${w.id}" data-k="s" data-i="${i}" data-t="${w.kind === "max" ? "" : w.reps}" class="${setCls(v, w.kind === "max" ? "" : w.reps)}" value="${esc(v ?? "")}" placeholder="${w.kind === "max" ? (last?.sets?.[i] ?? "") : w.reps}">`).join("")}</div></div>`;
   }
   return `<div><div class="ex ${e.done ? "done-ex" : ""}">
     <button class="check ${e.done ? "on" : ""}${popc("x:" + w.id)}" data-act="exDone" data-id="${w.id}" aria-label="قفلت التمرين">${e.done ? IC.check : ""}</button>
@@ -2176,7 +2258,7 @@ function exRow(w, e) {
       <span class="ttl">${esc(w.name)}</span>
       <div class="meta"><span class="chip">${esc(w.muscle || "")}${w.muscle ? " · " : ""}<span class="num">${ar(w.sets || 3)}×${ar(w.reps || 10)}</span></span>
         ${last ? `<span class="small muted">آخر مرة ${fmtW(last.weight)} كجم${last.reps ? " × " + ar(last.reps) : ""}</span>` : ""}
-        ${best ? `<span class="small muted">أفضل ${fmtW(best)}</span>` : ""}${isPR ? `<span class="chip st-today">رقم جديد</span>` : ""}</div>
+        ${best ? `<span class="small muted">أفضل ${fmtW(best)}</span>` : ""}${isPR ? `<span class="chip st-today pr">رقم جديد</span>` : ""}</div>
       ${w.tip ? `<span class="small muted">${esc(w.tip)}</span>` : ""}
       <div class="ex-in">
         <label class="f">الوزن (كجم)<input type="number" inputmode="decimal" step="0.5" min="0" data-ex="${w.id}" data-k="weight" value="${esc(e.weight ?? "")}" placeholder="${last?.weight ?? ""}"></label>
@@ -2505,6 +2587,72 @@ function celebrate(msg) {
   const m = document.createElement("div"); m.className = "celebrate"; m.textContent = msg;
   document.body.append(box, m); setTimeout(() => { box.remove(); m.remove(); }, 2300);
 }
+
+/* ---------- visual polish helpers (motion only; nothing here changes data or layout) ---------- */
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+function finishAnim(b) {
+  const row = b.closest(".it"); if (!row || calm()) return Promise.resolve();
+  row.classList.add("completing"); return new Promise(r => setTimeout(r, 380));
+}
+function meetSoon(t) {
+  if (!t.date || !t.time || t.date !== today()) return false;
+  const [h, m] = t.time.split(":").map(Number), n = new Date(), mins = h * 60 + m - (n.getHours() * 60 + n.getMinutes());
+  return mins >= -(+t.duration || 60) && mins <= 60;
+}
+const setCls = (v, tgt) => v == null || v === "" || !+en(tgt) ? "" : +v >= +en(tgt) ? "hit" : "miss";
+document.addEventListener("input", e => {
+  const i = e.target; if (i.dataset?.k !== "s") return;
+  const was = i.classList.contains("hit"), c = setCls(i.value === "" ? null : +en(i.value), i.dataset.t || "");
+  i.classList.remove("hit", "miss"); if (c) i.classList.add(c);
+  if (c === "hit" && !was && !calm()) { i.classList.remove("flash"); void i.offsetWidth; i.classList.add("flash"); }
+});
+/* numbers roll when they change (stats, calories, Quran page) */
+const lastNums = {};
+function rollNumbers() {
+  if (calm()) return;
+  document.querySelectorAll(".page.on .stat b, .page.on .kcal .big, .page.on .qpage").forEach((el, i) => {
+    const key = (el.closest("[id]")?.id || "") + ":" + i, txt = el.textContent, prev = lastNums[key];
+    lastNums[key] = txt;
+    if (prev == null || prev === txt) return;
+    const a = parseFloat(en(prev).replace(/[^\d.-]/g, "")), z = parseFloat(en(txt).replace(/[^\d.-]/g, ""));
+    if (!isFinite(a) || !isFinite(z) || !/^\D*[\d٠-٩][\d٠-٩٬,.]*\D*$/.test(txt)) { el.classList.add("rolling"); return; }
+    const t0 = performance.now(), dur = 600, int = Number.isInteger(z) && Number.isInteger(a);
+    const step = now => {
+      if (!el.isConnected || el.textContent === txt && now > t0 + dur) return;
+      const k = Math.min(1, (now - t0) / dur), v = a + (z - a) * (1 - Math.pow(1 - k, 3));
+      el.textContent = k < 1 ? txt.replace(/[\d٠-٩][\d٠-٩٬,.]*/, ar(int ? Math.round(v) : v.toFixed(1))) : txt;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+/* Todoist-style highlighting behind the main input */
+function setupDumpHighlight() {
+  const ta = $("#dump"), box = ta?.closest(".dump"); if (!ta || !box || box.querySelector(".dump-hl")) return;
+  const hl = document.createElement("div"); hl.className = "dump-hl"; hl.setAttribute("aria-hidden", "true");
+  box.prepend(hl); box.classList.add("hl");
+  const brs = AREAS.biz.branches.concat(["SANS", "سانس", "واقا", "واجا", "الدوام"]).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const DAY = "(?:بعد\\s*)?بكر[ةه]|اليوم|الليلة|(?:يوم\\s*)?(?:ال)?(?:أحد|احد|إثنين|اثنين|ثلاثاء|أربعاء|اربعاء|خميس|جمعة|جمعه|سبت)|(?:الساع[ةه]\\s*)?[\\d٠-٩]{1,2}(?:[:٫.][\\d٠-٩]{2})?\\s*(?:الصبح|العصر|المغرب|العشاء|الظهر|بالليل|الفجر|ص|م)(?=\\s|$|[،.])|الساع[ةه]\\s*[\\d٠-٩]{1,2}(?:\\s*و\\s*(?:نص|ربع))?";
+  const MON = "[\\d٠-٩][\\d٠-٩٬,.]*\\s*(?:ريال|ر\\.س|الف|ألف)";
+  const re = new RegExp(`(${MON})|(${DAY})|(${brs.join("|")})`, "g");
+  const paint = () => {
+    const v = ta.value; let out = "", last = 0, m; re.lastIndex = 0;
+    while ((m = re.exec(v))) { if (!m[0]) { re.lastIndex++; continue; }
+      out += esc(v.slice(last, m.index)) + `<mark class="${m[1] ? "k-m" : m[2] ? "k-d" : "k-p"}">${esc(m[0])}</mark>`; last = m.index + m[0].length; }
+    hl.innerHTML = out + esc(v.slice(last)) + "\n"; hl.scrollTop = ta.scrollTop;
+  };
+  ta.addEventListener("input", paint); ta.addEventListener("scroll", () => { hl.scrollTop = ta.scrollTop; });
+  new MutationObserver(paint).observe(ta, { attributes: true });
+  const sync = () => paint(); setInterval(() => { if (hl.dataset.v !== ta.value) { hl.dataset.v = ta.value; sync(); } }, 400);
+  paint();
+}
+/* Wallet-style tilt on document cards */
+document.addEventListener("pointermove", e => {
+  const c = e.target.closest?.(".wallet"); if (!c || calm()) return;
+  const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+  c.style.setProperty("--ry", (x * 10).toFixed(2) + "deg"); c.style.setProperty("--rx", (-y * 8).toFixed(2) + "deg"); c.classList.add("tilt");
+});
+document.addEventListener("pointerout", e => { const c = e.target.closest?.(".wallet"); if (c && !c.contains(e.relatedTarget)) { c.style.removeProperty("--rx"); c.style.removeProperty("--ry"); c.classList.remove("tilt"); } });
 
 /* ---------- hubs (bottom navigation groups) ---------- */
 const HUBS = [
@@ -2860,6 +3008,7 @@ function renderAll() {
   if (curTab === "quran") renderQuran();
   if (curTab === "shop") renderShop();
   if (curTab === "car") renderCar();
+  rollNumbers();
 }
 function setTab(v) {
   curTab = v; S.confirm = null; const hub = hubOf(v); lastTab[hub.id] = v;
@@ -2868,6 +3017,7 @@ function setTab(v) {
   renderSubnav(v);
   document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "p-" + v));
   if (v !== "kitchen" && v !== "files" && S.vaultKey) lockAll();
+  const pg = $("#p-" + v); if (pg) { pg.classList.add("fx-enter"); clearTimeout(setTab.fx); setTab.fx = setTimeout(() => pg.classList.remove("fx-enter"), 1400); }
   renderAll(); scrollTo({ top: 0 });
 }
 
@@ -2881,7 +3031,7 @@ const A = {
   day: b => b.classList.toggle("on"),
   start: b => startTimer(b.dataset.id),
   pause: b => { const t = item(b.dataset.id); if (t) stopTimer(t); },
-  done: async b => { const t = item(b.dataset.id); if (!t) return; popMark(t.id); await stopTimer(t, { active: false, done: true, doneAt: Date.now() });
+  done: async b => { const t = item(b.dataset.id); if (!t) return; popMark(t.id); await finishAnim(b); await stopTimer(t, { active: false, done: true, doneAt: Date.now() });
     if (t.goal) { const g = S.goals.find(x => x.id === t.goal.goalId); if (g) await patch("goals", g.id, { steps: (g.steps || []).map(s => s.id === t.goal.stepId ? { ...s, done: true } : s) }); } },
   markDone: async b => { const t = item(b.dataset.id); closeSheet(); if (t) await stopTimer(t, { active: false, done: true, doneAt: Date.now() }); },
   undo: b => patch("items", b.dataset.id, { done: false, doneAt: null }),
@@ -3108,6 +3258,7 @@ $("#dump").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKe
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.classList?.contains("pinIn")) pinUnlock(e.target); if (e.key === "Escape") closeSheet(); });
 let lastDay = today();
 setInterval(() => { renderTick(); if (today() !== lastDay) { lastDay = today(); renderAll(); } }, 1000);
+setupDumpHighlight();
 boot();
 })();
 </script>
