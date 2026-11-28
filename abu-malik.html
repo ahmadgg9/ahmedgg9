@@ -1080,6 +1080,16 @@ nav.bottom button.on svg{animation:hop2 .4s var(--ease)}
       <div class="draft" id="askA" hidden></div>
     </div>
   </details>
+
+  <details class="fold" id="backupFold">
+    <summary><span>النسخة الاحتياطية</span><span class="small" id="backupWhen"></span></summary>
+    <div class="body sec" style="padding:12px">
+      <p class="small muted" style="margin:0">نسخة من كل بيانات الدفتر في ملف واحد على جوالك: المهام والملاحظات والمالية والتمارين وغيرها. أرقام «الوصفات» تبقى مشفّرة داخل الملف ولا تنفتح إلا برقمك السري. صور وملفات الوثائق نفسها ما تدخل في الملف، تبقى محفوظة في الدفتر.</p>
+      <div class="row wrapr"><button class="btn pri" data-act="backupSave">نزّل نسخة الآن</button><label class="btn ghost" for="restoreIn">استرجع من نسخة</label></div>
+      <input type="file" id="restoreIn" accept="application/json,.json" hidden>
+      <div id="restoreBox"></div>
+    </div>
+  </details>
 </section>
 
 <!-- ============ PROJECTS ============ -->
@@ -1682,7 +1692,7 @@ function sortTasks(a, b) {
   return (a.createdAt || 0) - (b.createdAt || 0);
 }
 function renderToday() {
-  renderHeader(); renderExpiryAlerts(); renderWeekly();
+  renderHeader(); renderExpiryAlerts(); renderWeekly(); renderBackup();
   // running
   const r = S.items.find(x => x.active && !x.done);
   $("#running").innerHTML = r ? `<div class="running" aria-live="polite">
@@ -1994,11 +2004,11 @@ function lockAll() { S.vaultKey = null; S.dec = {}; S.showPw = {}; clearTimeout(
 function pinGate(t) {
   if (!base) return `<div class="banner">هذا القسم يحتاج تفتح الدفتر من claude.ai وأنت مسجّل الدخول.</div>`;
   if (!S.meta.vault) return `<div class="pin card"><h2>اختر رقماً سرياً</h2>
-    <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" id="pinNew1" autocomplete="off" aria-label="الرقم السري">
-    <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" id="pinNew2" autocomplete="off" aria-label="أعد الرقم">
+    <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="pinNew1" autocomplete="off" aria-label="الرقم السري">
+    <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="pinNew2" autocomplete="off" aria-label="أعد الرقم">
     <button class="btn pri" data-act="pinSetup">احفظ</button></div>`;
   return `<div class="pin card"><h2>الرقم السري</h2>
-    <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" class="pinIn" id="pin-${t}" autocomplete="off" aria-label="الرقم السري">
+    <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" class="pinIn" id="pin-${t}" autocomplete="off" aria-label="الرقم السري">
     <button class="btn pri" data-act="pinGo" data-t="${t}">افتح</button></div>`;
 }
 async function pinUnlock(inp) {
@@ -2011,11 +2021,11 @@ async function pinUnlock(inp) {
 }
 async function pinSetup() {
   const a = en($("#pinNew1").value.trim()), b = en($("#pinNew2").value.trim());
-  if (!/^\d{4,8}$/.test(a)) { toast("الرقم من ٤ إلى ٨ أرقام"); return; }
+  if (!/^\d{6,12}$/.test(a)) { toast("الرقم من ٦ إلى ١٢ رقم، والأفضل ٨ أو أكثر"); return; }
   if (a !== b) { toast("الرقمين مو متطابقين"); return; }
   const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
   const key = await deriveKey(a, salt); const chk = await enc(key, { ok: "baraka" });
-  await put("meta", "vault", { salt, ...chk }); S.vaultKey = key; touchLock(); renderFiles(); renderKitchen();
+  await put("meta", "vault", { salt, ...chk, len: a.length }); S.vaultKey = key; touchLock(); renderFiles(); renderKitchen();
 }
 async function ensureDec() {
   if (!S.vaultKey) return false; let changed = false;
@@ -2368,14 +2378,52 @@ function renderKitchen() {
       <div id="vResults" class="sec"></div>
       <details class="fold" id="vNewFold"><summary><span>جديد</span><span class="small muted">+</span></summary>
       <div class="body sec" style="padding:12px">
-        <label class="f">اسم الوصفة<input type="text" id="vDish" autocomplete="off"></label>
+        <label class="f">اسم الوصفة<input type="text" id="vDish" autocomplete="off"><span class="small muted">هذا الاسم الوحيد اللي ما يتشفّر، فخلّه مموّه (مثل: كبسة) وأنت تعرف وش يقصد.</span></label>
         <label class="f">اسم المستخدم<input type="text" id="vUser" autocomplete="off"></label>
         <label class="f">الرقم<input type="text" id="vSecret" autocomplete="off"></label>
-        <div><button class="btn pri" data-act="vaultAdd">احفظ</button></div></div></details>`;
+        <div><button class="btn pri" data-act="vaultAdd">احفظ</button></div></div></details>
+      <div id="pinWarn"></div>
+      <details class="fold" id="pinFold"><summary><span>غيّر الرقم السري</span><span class="small muted">٨ أرقام أو أكثر</span></summary>
+      <div class="body sec" style="padding:12px">
+        <p class="small muted" style="margin:0">ننصح تنزّل نسخة احتياطية قبل التغيير. الرقم الجديد يفتح «الوصفات» و«الوثائق».</p>
+        <label class="f">الرقم الحالي<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="pinOld" autocomplete="off"></label>
+        <label class="f">الرقم الجديد (٦ إلى ١٢ رقم)<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="pinA" autocomplete="off"></label>
+        <label class="f">أعد الرقم الجديد<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="pinB" autocomplete="off"></label>
+        <div><button class="btn pri" data-act="pinChange">غيّر الرقم</button></div></div></details>`;
     $("#vSearch").addEventListener("input", renderKitchenResults);
   }
+  const short = (S.meta.vault?.len || 4) < 8;
+  $("#pinWarn").innerHTML = short ? `<div class="banner">رقمك السري قصير${S.meta.vault?.len ? ` (${ar(S.meta.vault.len)} أرقام)` : ""}. الرقم القصير ينكسر بسهولة لو أحد حصل على بياناتك المشفّرة. غيّره من تحت إلى ٨ أرقام أو أكثر.</div>` : "";
   ensureDec().then(ch => { if (ch) renderKitchenResults(); });
   renderKitchenResults();
+}
+/* re-encrypt every vault entry under a new PIN; the check record is written last, and on any failure the old entries are put back */
+async function putStrict(col, id, data) {
+  if (base) await base.collection(col).doc(id).set(data); else memApply(col, id, data, false);
+}
+async function pinChange(b) {
+  const old = en($("#pinOld").value.trim()), a = en($("#pinA").value.trim()), c = en($("#pinB").value.trim()), meta = S.meta.vault;
+  if (!meta || !S.vaultKey) return;
+  if (!/^\d{6,12}$/.test(a)) { toast("الرقم الجديد من ٦ إلى ١٢ رقم"); return; }
+  if (a !== c) { toast("الرقمين الجديدين مو متطابقين"); return; }
+  b.disabled = true; b.textContent = "يغيّر…";
+  try {
+    try { const k = await deriveKey(old, meta.salt); const r = await dec(k, meta); if (r.ok !== "baraka") throw 0; } catch (e) { toast("الرقم الحالي غلط"); return; }
+    await ensureDec();
+    const items = S.vault.slice();
+    if (items.some(v => !S.dec[v.id])) { toast("فيه عناصر ما قدرت أفكّها، ما غيّرت شي"); return; }
+    const salt = b64(crypto.getRandomValues(new Uint8Array(16))), key = await deriveKey(a, salt);
+    const next = [];
+    for (const v of items) { const { _ct, ...plain } = S.dec[v.id]; const { id, ...rest } = v; next.push([id, { ...rest, ...(await enc(key, plain)) }, rest]); }
+    const done = [];
+    try { for (const [id, data] of next) { await putStrict("vault", id, data); done.push(id); } }
+    catch (e) { for (const [id, , orig] of next) if (done.includes(id)) { try { await putStrict("vault", id, orig); } catch (x) { } } toast("انقطع الاتصال، رجّعت كل شي على الرقم القديم"); return; }
+    const chk = await enc(key, { ok: "baraka" });
+    await putStrict("meta", "vault", { salt, ...chk, len: a.length });
+    S.vaultKey = key; S.dec = {}; touchLock();
+    ["#pinOld", "#pinA", "#pinB"].forEach(x => $(x).value = ""); $("#pinFold").open = false;
+    await ensureDec(); renderKitchen(); toast("تغيّر الرقم السري");
+  } finally { b.disabled = false; b.textContent = "غيّر الرقم"; }
 }
 function renderKitchenResults() {
   const out = $("#vResults"); if (!out) return; touchLock();
@@ -3025,6 +3073,59 @@ function celebrate(msg) {
   document.body.append(box, m); setTimeout(() => { box.remove(); m.remove(); }, 2300);
 }
 
+/* ---------- backup and restore ---------- */
+function renderBackup() {
+  const el = $("#backupWhen"); if (!el) return;
+  const at = S.meta.backup?.at, n = at ? dayDiff(at, today()) : null;
+  el.textContent = at ? (n === 0 ? "آخر نسخة: اليوم" : `آخر نسخة: قبل ${n === 1 ? "يوم" : n === 2 ? "يومين" : ar(n) + " أيام"}`) : "ما فيه نسخة بعد";
+  el.style.color = !at || n > 14 ? "var(--danger)" : "var(--muted)";
+}
+function backupData() {
+  const data = {};
+  for (const col of COLS) data[col] = MAPCOLS.includes(col) ? S[col] : S[col].map(x => ({ ...x }));
+  return { app: "abu-malik-notebook", v: 1, at: new Date().toISOString(), data };
+}
+async function backupSave(b) {
+  if (!downloads) { toast("التنزيل متاح لما تفتح الدفتر من claude.ai"); return; }
+  b.disabled = true;
+  try {
+    const blob = new Blob([JSON.stringify(backupData())], { type: "application/json" });
+    await downloads.save({ filename: `daftari-backup-${today()}.json`, data: blob });
+    await put("meta", "backup", { at: today() }); toast("انحفظت النسخة في جوالك");
+  } catch (e) { if (e?.code === "rate_limited") toast("فيه نافذة حفظ مفتوحة، أكملها أولاً"); else if (e?.code !== "declined") toast("ما قدرت أجهّز النسخة. جرّب مرة ثانية."); }
+  finally { b.disabled = false; }
+}
+let restoreDraft = null;
+async function restorePick(file) {
+  const box = $("#restoreBox"); restoreDraft = null;
+  try {
+    const j = JSON.parse(await file.text());
+    if (j?.app !== "abu-malik-notebook" || !j.data) throw 0;
+    restoreDraft = j;
+    const count = c => { const d = j.data[c]; return !d ? 0 : Array.isArray(d) ? d.length : Object.keys(d).length; };
+    const total = COLS.reduce((t, c) => t + count(c), 0);
+    box.innerHTML = `<div class="confirm" style="border-radius:12px"><p>نسخة بتاريخ ${esc(String(j.at).slice(0, 10))} فيها ${ar(total)} عنصر (مهام ${ar(count("items"))}، ملاحظات ${ar(count("notes"))}، قيود مالية ${ar(count("money"))}). الاسترجاع يرجّع هذي العناصر ويكتب فوق نفس العناصر لو تغيّرت، وما يحذف شي أضفته بعدها. وأرقام «الوصفات» ترجع على الرقم السري اللي كان وقت النسخة.</p>
+      <button class="btn danger sm" data-act="restoreYes">استرجع</button><button class="btn ghost sm" data-act="restoreNo">إلغاء</button></div>`;
+  } catch (e) { box.innerHTML = ""; toast("هذا الملف مو نسخة من الدفتر"); }
+}
+async function restoreYes(b) {
+  const j = restoreDraft; if (!j) return; b.disabled = true;
+  const jobs = [];
+  for (const col of COLS) {
+    const d = j.data[col]; if (!d) continue;
+    if (Array.isArray(d)) d.forEach(x => { if (x && x.id) { const { id, ...rest } = x; jobs.push([col, id, rest]); } });
+    else Object.entries(d).forEach(([id, v]) => { if (col === "meta" && id === "backup") return; jobs.push([col, id, v]); });
+  }
+  let ok = 0, bad = 0;
+  for (let i = 0; i < jobs.length; i += 20) {
+    await Promise.all(jobs.slice(i, i + 20).map(([c, id, v]) => putStrict(c, id, v).then(() => ok++, () => bad++)));
+    b.textContent = `يسترجع… ${ar(ok + bad)} من ${ar(jobs.length)}`;
+  }
+  restoreDraft = null; $("#restoreBox").innerHTML = "";
+  if (S.vaultKey) lockAll();
+  toast(bad ? `رجع ${ar(ok)} عنصر، وتعذّر ${ar(bad)}. جرّب الاسترجاع مرة ثانية.` : `رجع ${ar(ok)} عنصر`);
+}
+
 /* ---------- visual polish helpers (motion only; nothing here changes data or layout) ---------- */
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function finishAnim(b) {
@@ -3582,6 +3683,7 @@ const A = {
     if (habitList().some(h => h.id === "sport")) { const hl = S.habitlog[d]?.done || {}; if (!hl.sport) await put("habitlog", d, { done: { ...hl, sport: true } }); }
     celebrate("عافية! خلصت تمرين اليوم"); },
   planner: openPlanner, planGen: genPlan, planSave: savePlan,
+  backupSave, restoreYes, restoreNo: () => { restoreDraft = null; $("#restoreBox").innerHTML = ""; }, pinChange,
   hub: b => { const h = HUBS.find(x => x.id === b.dataset.v); const t = lastTab[h.id] && h.tabs.some(x => x[0] === lastTab[h.id]) ? lastTab[h.id] : h.tabs[0][0]; setTab(t); },
   moneyAdd: async b => { const t = $("#moneyIn").value.trim(); if (!t) return; b.disabled = true; const es = await moneyParse(t); b.disabled = false;
     if (!es.length) { toast("ما لقيت مبلغ. اكتب الرقم، مثل «دفعت ٥٠ قهوة»"); return; } await addMoney(es); $("#moneyIn").value = ""; toast(`انسجل ${ar(es.length)} ${es.length === 1 ? "قيد" : "قيود"}`); },
@@ -3694,6 +3796,7 @@ document.addEventListener("change", e => {
 });
 $("#fileIn").addEventListener("change", e => { S.pendingFiles = [...e.target.files]; e.target.value = ""; renderUploadForm(); });
 $("#fileSearch").addEventListener("input", renderFiles);
+$("#restoreIn").addEventListener("change", e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) restorePick(f); });
 document.addEventListener("change", e => { const i = e.target; if (i.dataset?.ex) { const v = i.value === "" ? null : +en(i.value); const k = i.dataset.k;
   gymHold = true; setTimeout(() => { gymHold = false; if (S.gymPending && curTab === "gym") renderGym(); }, 30);
   if (k === "s") return saveGymEntry(i.dataset.ex, { _set: [+i.dataset.i, v] });
@@ -3706,7 +3809,7 @@ renderEngSources();
 $("#foodImg").addEventListener("change", e => { const f = e.target.files?.[0]; S.foodPhoto = f || null; e.target.value = ""; $("#foodImgChip").innerHTML = f ? `<span class="chip st-today">صورة مرفقة</span>` : ""; });
 ["goalsBody", "moneyBody", "foodBody", "quranBody", "carBody"].forEach(id => $("#" + id).addEventListener("focusout", () => setTimeout(() => { if (!$("#" + id).contains(document.activeElement)) renderAll(); }, 80)));
 $("#gymBody").addEventListener("focusout", () => setTimeout(() => { if (S.gymPending && curTab === "gym") renderGym(); }, 50));
-document.addEventListener("input", e => { if (e.target.classList?.contains("pinIn") && /^\d{4}$/.test(en(e.target.value)) && S.meta.vault) pinUnlock(e.target); });
+document.addEventListener("input", e => { if (e.target.classList?.contains("pinIn") && S.meta.vault) { const v = en(e.target.value); if (/^\d+$/.test(v) && v.length === (S.meta.vault.len || 4)) pinUnlock(e.target); } });
 document.addEventListener("pointerdown", e => { if (e.target.closest("#p-files,#p-kitchen")) touchLock(); });
 $("#noteSearch").addEventListener("input", renderNotes);
 $("#dump").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) doParse(); });
