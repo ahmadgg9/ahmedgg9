@@ -1090,6 +1090,11 @@ nav.bottom button.on svg{animation:hop2 .4s var(--ease)}
       <div id="restoreBox"></div>
     </div>
   </details>
+
+  <details class="fold" id="remFold">
+    <summary><span>التذكيرات</span><span class="small muted" id="remState"></span></summary>
+    <div class="body sec" style="padding:12px" id="remBody"></div>
+  </details>
 </section>
 
 <!-- ============ PROJECTS ============ -->
@@ -1692,7 +1697,7 @@ function sortTasks(a, b) {
   return (a.createdAt || 0) - (b.createdAt || 0);
 }
 function renderToday() {
-  renderHeader(); renderExpiryAlerts(); renderWeekly(); renderBackup();
+  renderHeader(); renderExpiryAlerts(); renderWeekly(); renderBackup(); renderReminders(); remAutoSync();
   // running
   const r = S.items.find(x => x.active && !x.done);
   $("#running").innerHTML = r ? `<div class="running" aria-live="polite">
@@ -2167,12 +2172,19 @@ function alertItems() {
   S.files.forEach(f => { const x = expiryInfo(f); if (x && x.lvl !== "ok" && f.alertDone !== f.expiry) out.push({ kind: "f", id: f.id, name: f.name, when: expiryText(x.n), sub: fmtDate(f.expiry), lvl: x.lvl, n: x.n, tab: "files" }); });
   S.subs.forEach(s => { const x = subInfo(s); if (x && x.n <= 7 && s.alertDone !== s.end) out.push({ kind: "s", id: s.id, name: "اشتراك " + s.name, when: x.n < 0 ? "انتهى" : expiryText(x.n), sub: fmtDate(s.end), lvl: x.n < 0 ? "gone" : "soon", n: x.n, tab: "files", wallet: "subs" }); });
   S.cars.forEach(c => carStatus(c).forEach(st => { if (st.lvl !== "ok" && c.alertDone !== (c.lastOil?.date || "")) out.push({ kind: "c", id: c.id, name: `${st.label} - ${c.name}`, when: st.kmLeft <= 0 || st.dLeft <= 0 ? "حان وقته" : `باقي ${ar(st.kmLeft)} كم`, sub: "", lvl: st.lvl === "gone" ? "urgent" : "soon", n: st.dLeft, tab: "car" }); }));
+  const nd = S.meta.nudge || {}, td = today();
+  const late = S.items.filter(x => x.kind === "task" && !x.done && taskStatus(x).k === "late");
+  if (late.length && nd.t !== td) out.push({ kind: "t", id: "t", name: late.length === 1 ? `مهمة متأخرة: ${late[0].title}` : `${ar(late.length)} مهام متأخرة`, when: "اليوم", sub: late.length > 1 ? late.slice(0, 3).map(x => esc(x.title)).join("، ") : "", lvl: "urgent", n: -1, tab: "today", go: "bigList" });
+  const hs = habitList(), hd = S.habitlog[td]?.done || {}, left = hs.filter(h => !hd[h.id]);
+  if (new Date().getHours() >= 20 && hs.length && left.length && nd.h !== td) out.push({ kind: "h", id: "h", name: `باقي ${ar(left.length)} من عاداتك اليوم`, when: "قبل النوم", sub: left.slice(0, 3).map(h => esc(h.name)).join("، "), lvl: "soon", n: 0, tab: "today", go: "habits" });
+  const bk = S.meta.backup?.at, bn = bk ? dayDiff(bk, td) : null;
+  if (base && (!bk || bn > 14) && (!nd.b || dayDiff(nd.b, td) >= 7)) out.push({ kind: "b", id: "b", name: "نزّل نسخة احتياطية", when: bk ? `آخر نسخة قبل ${ar(bn)} يوم` : "ما فيه نسخة", sub: "", lvl: "soon", n: 1, tab: "today", go: "backupFold" });
   return out.sort((a, b) => a.n - b.n);
 }
 function renderExpiryAlerts() {
   const box = $("#expiry"), list = alertItems();
   box.innerHTML = list.length ? `<div class="exp-card"><div class="sec-h"><h2>تنبيهات</h2><span class="count">${ar(list.length)}</span></div>
-    ${list.map(a => `<div class="exp ${a.lvl}"><button class="grow alink" data-act="alertGo" data-v="${a.tab}" data-w="${a.wallet || ""}"><b>${esc(a.name)}</b>${a.sub ? `<br><span class="small muted">${a.sub}</span>` : ""}</button><span class="when">${a.when}</span><button class="cp" data-act="alertDone" data-k="${a.kind}" data-id="${a.id}">تم</button></div>`).join("")}</div>` : "";
+    ${list.map(a => `<div class="exp ${a.lvl}"><button class="grow alink" data-act="alertGo" data-v="${a.tab}" data-w="${a.wallet || ""}" data-go="${a.go || ""}"><b>${esc(a.name)}</b>${a.sub ? `<br><span class="small muted">${a.sub}</span>` : ""}</button><span class="when">${a.when}</span><button class="cp" data-act="alertDone" data-k="${a.kind}" data-id="${a.id}">تم</button></div>`).join("")}</div>` : "";
 }
 const KEY_RULES = [/^الاسم|اسم صاحب|اسم المالك|اسم المنشأة$|اسم المنشأة \(|الاسم بالعربي/, /رقم الهوية|رقم الإقامة|رقم الجواز|رقم الرخصة|رقم السجل|الرقم الموحد|رقم اللوحة|رقم الوثيقة|رقم الفاتورة|رقم الحدود|^الرقم$|رقم التأشيرة|رقم البوليصة/, /تاريخ الانتهاء ميلادي|^تاريخ الانتهاء$|تاريخ الانتهاء(?! هجري)/, /^الإجمالي بعد|الإجمالي شامل|^المبلغ/];
 function keyFields(f) {
@@ -3073,6 +3085,84 @@ function celebrate(msg) {
   document.body.append(box, m); setTimeout(() => { box.remove(); m.remove(); }, 2300);
 }
 
+/* ---------- reminders through Google Calendar (the page cannot notify while closed) ---------- */
+const REM_TXT = { 30: "باقي شهر على انتهاء", 7: "باقي أسبوع على انتهاء", 3: "باقي ٣ أيام على تجديد", 1: "قرب انتهاء" };
+async function calEvent(summary, date, time, extra = {}) {
+  const r = await mcp.callTool(CAL, "create_event", { summary, startTime: `${date}T${time}:00`, endTime: endOf(date, time, 15), description: "من دفتر مهام أبو مالك",
+    overrideReminders: [{ method: "popup", minutes: 0 }], visibility: "private", ...extra });
+  return findEventId(r.payload ?? r.structuredContent ?? r.content?.[0]?.text);
+}
+async function calDrop(id) { if (id && mcp) { try { await mcp.callTool(CAL, "delete_event", { eventId: id }); } catch (e) { } } }
+const remTargets = () => [
+  ...S.files.filter(f => f.expiry && f.expiry > today()).map(f => ({ col: "files", o: f, date: f.expiry, name: f.name, offs: [30, 7] })),
+  ...S.subs.filter(x => x.end && x.end > today()).map(x => ({ col: "subs", o: x, date: x.end, name: "اشتراك " + x.name, offs: [3] })),
+];
+let remBusy = false, remFailed = false;
+async function syncDocReminders(manual) {
+  if (!mcp || remBusy || !(S.meta.reminders || {}).docs || (remFailed && !manual)) return;
+  const todo = remTargets().filter(t => t.o.calRem?.key !== t.date); if (!todo.length) { if (manual) toast("كل التواريخ في التقويم"); return; }
+  remBusy = true; let n = 0;
+  try {
+    for (const t of todo) {
+      for (const id of t.o.calRem?.ids || []) await calDrop(id);
+      const ids = [];
+      for (const off of t.offs) { const d = addDays(t.date, -off); if (d > today()) ids.push(await calEvent(`${REM_TXT[off]} ${t.name}`, d, "09:00")); }
+      if (!ids.length && t.date > addDays(today(), 1)) ids.push(await calEvent(`${REM_TXT[1]} ${t.name}`, addDays(today(), 1), "09:00"));
+      await patch(t.col, t.o.id, { calRem: { key: t.date, ids: ids.filter(Boolean) } }); n++;
+    }
+    if (manual || n) toast(`انضاف ${ar(n)} ${n === 1 ? "تذكير" : "تذكيرات"} للتقويم`);
+  } catch (e) { remFailed = true; toast(calErr(e)); }
+  finally { remBusy = false; renderReminders(true); }
+}
+async function remToggle(b) {
+  if (!mcp) { toast("التذكيرات تحتاج تفتح الدفتر من claude.ai وتربط تقويم جوجل"); return; }
+  const k = b.dataset.k, R = { ...(S.meta.reminders || {}) }; b.disabled = true;
+  try {
+    if (k === "docs") {
+      if (R.docs) {
+        for (const t of [...S.files, ...S.subs].filter(x => x.calRem)) { for (const id of t.calRem.ids || []) await calDrop(id); await patch(S.files.includes(t) ? "files" : "subs", t.id, { calRem: null }); }
+        R.docs = false; await put("meta", "reminders", R); toast("انشالت تذكيرات الوثائق من التقويم");
+      } else { R.docs = true; await put("meta", "reminders", R); remFailed = false; await syncDocReminders(true); }
+    } else {
+      const cur = R[k];
+      if (cur?.on) { await calDrop(cur.id); R[k] = { ...cur, on: false, id: "" }; await put("meta", "reminders", R); toast("انشال التذكير من التقويم"); }
+      else {
+        const time = k === "daily" ? ($("#remTime")?.value || cur?.time || "21:00") : "20:00";
+        let d = today();
+        if (k === "weekly") { while (parseISO(d).getDay() !== 4) d = addDays(d, 1); }
+        if (`${d}T${time}` <= `${today()}T${nowHM()}`) d = addDays(d, k === "weekly" ? 7 : 1);
+        const id = k === "daily" ? await calEvent("دفتري: قفّل عاداتك وراجع مهام بكرة", d, time, { recurrenceData: ["RRULE:FREQ=DAILY"] })
+          : await calEvent("دفتري: المراجعة الأسبوعية ونسخة احتياطية", d, time, { recurrenceData: ["RRULE:FREQ=WEEKLY;BYDAY=TH"], overrideReminders: [{ method: "popup", minutes: 0 }] });
+        R[k] = { on: true, time, id: id || "" }; await put("meta", "reminders", R);
+        toast(k === "daily" ? `تذكير يومي الساعة ${fmtTime(time)} في تقويمك` : "تذكير كل خميس ٨ مساءً في تقويمك");
+      }
+    }
+  } catch (e) { toast(calErr(e)); }
+  finally { b.disabled = false; renderReminders(true); }
+}
+function renderReminders(force) {
+  const body = $("#remBody"); if (!body) return;
+  if (!force && body.contains(document.activeElement)) return;
+  const R = S.meta.reminders || {}, inCal = [...S.files, ...S.subs].reduce((t, x) => t + (x.calRem?.ids?.length || 0), 0);
+  const on = [R.docs, R.daily?.on, R.weekly?.on].filter(Boolean).length;
+  $("#remState").textContent = on ? `${ar(on)} من ٣ مفعّلة` : "مو مفعّلة";
+  const row = (k, title, sub, active, extra = "") => `<div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--line)">
+    <div class="grow"><b>${title}</b><div class="small muted">${sub}</div>${extra}</div>
+    <button class="btn sm ${active ? "pri" : "ghost"}" data-act="remToggle" data-k="${k}">${active ? "مفعّل ✓" : "شغّل"}</button></div>`;
+  body.innerHTML = `<p class="small muted" style="margin:0">الدفتر ما يقدر يرسل إشعار وهو مسكّر، فالتذكيرات تنحط في تقويم جوجل بشكل خاص، والتقويم يرسل لك الإشعار على جوالك.</p>
+    ${mcp ? "" : `<div class="banner">التذكيرات تشتغل لما تفتح الدفتر من claude.ai وتقويم جوجل مربوط.</div>`}
+    ${row("docs", "انتهاء الوثائق والاشتراكات", `الوثيقة: قبل شهر وقبل أسبوع. الاشتراك: قبل ٣ أيام.${R.docs ? ` في التقويم الآن: ${ar(inCal)}` : ""}`, R.docs,
+      R.docs ? `<button class="btn sm ghost" style="margin-top:6px" data-act="remSync">زامن الآن</button>` : "")}
+    ${row("daily", "تذكير مسائي كل يوم", "يذكّرك تقفّل عاداتك وتشوف مهام بكرة", R.daily?.on,
+      R.daily?.on ? `<div class="small muted">الساعة ${fmtTime(R.daily.time)}</div>` : `<label class="f" style="margin-top:6px;max-width:150px">الوقت<input type="time" id="remTime" value="${esc(R.daily?.time || "21:00")}"></label>`)}
+    ${row("weekly", "المراجعة الأسبوعية", "كل خميس ٨ مساءً: راجع أسبوعك ونزّل نسخة احتياطية", R.weekly?.on)}`;
+}
+let remAuto = false;
+function remAutoSync() {
+  if (remAuto || !mcp || !(S.meta.reminders || {}).docs || !["files", "subs", "meta"].every(c => loadedCols.has(c))) return;
+  remAuto = true; setTimeout(() => syncDocReminders(false), 2500);
+}
+
 /* ---------- backup and restore ---------- */
 function renderBackup() {
   const el = $("#backupWhen"); if (!el) return;
@@ -3659,8 +3749,10 @@ const A = {
   alertDone: b => { const k = b.dataset.k, id = b.dataset.id;
     if (k === "f") { const f = S.files.find(x => x.id === id); if (f) patch("files", id, { alertDone: f.expiry }); }
     else if (k === "s") { const x = S.subs.find(y => y.id === id); if (x) patch("subs", id, { alertDone: x.end }); }
-    else if (k === "c") { const c = S.cars.find(y => y.id === id); if (c) patch("cars", id, { alertDone: c.lastOil?.date || "" }); } },
-  alertGo: b => { if (b.dataset.w) S.wallet = b.dataset.w; setTab(b.dataset.v); },
+    else if (k === "c") { const c = S.cars.find(y => y.id === id); if (c) patch("cars", id, { alertDone: c.lastOil?.date || "" }); }
+    else if ("thb".includes(k)) put("meta", "nudge", { ...(S.meta.nudge || {}), [k]: today() }); },
+  alertGo: b => { if (b.dataset.w) S.wallet = b.dataset.w; if (b.dataset.v !== curTab) setTab(b.dataset.v);
+    const g = b.dataset.go && document.getElementById(b.dataset.go); if (g) { if (g.tagName === "DETAILS") g.open = true; g.scrollIntoView({ behavior: "smooth", block: "start" }); } },
   docMore: b => { S.docMore = S.docMore === b.dataset.id ? null : b.dataset.id; renderFiles(); },
   fCopy: b => { const f = S.files.find(x => x.id === b.dataset.id); const d = f?.fields?.[+b.dataset.i]; if (d) { touchLock(); copyText(d.value); } },
   pinGo: b => pinUnlock(document.getElementById("pin-" + b.dataset.t)), pinSetup,
@@ -3683,7 +3775,7 @@ const A = {
     if (habitList().some(h => h.id === "sport")) { const hl = S.habitlog[d]?.done || {}; if (!hl.sport) await put("habitlog", d, { done: { ...hl, sport: true } }); }
     celebrate("عافية! خلصت تمرين اليوم"); },
   planner: openPlanner, planGen: genPlan, planSave: savePlan,
-  backupSave, restoreYes, restoreNo: () => { restoreDraft = null; $("#restoreBox").innerHTML = ""; }, pinChange,
+  backupSave, restoreYes, remToggle, remSync: () => syncDocReminders(true), restoreNo: () => { restoreDraft = null; $("#restoreBox").innerHTML = ""; }, pinChange,
   hub: b => { const h = HUBS.find(x => x.id === b.dataset.v); const t = lastTab[h.id] && h.tabs.some(x => x[0] === lastTab[h.id]) ? lastTab[h.id] : h.tabs[0][0]; setTab(t); },
   moneyAdd: async b => { const t = $("#moneyIn").value.trim(); if (!t) return; b.disabled = true; const es = await moneyParse(t); b.disabled = false;
     if (!es.length) { toast("ما لقيت مبلغ. اكتب الرقم، مثل «دفعت ٥٠ قهوة»"); return; } await addMoney(es); $("#moneyIn").value = ""; toast(`انسجل ${ar(es.length)} ${es.length === 1 ? "قيد" : "قيود"}`); },
