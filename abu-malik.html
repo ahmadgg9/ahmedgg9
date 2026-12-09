@@ -993,6 +993,38 @@ nav.bottom button.on svg{animation:hop2 .4s var(--ease)}
 .page.on>*:nth-child(n){animation-delay:0s}
 .rip{background:radial-gradient(circle,color-mix(in srgb,var(--accent) 30%,transparent),transparent 70%);animation:rip2 .5s ease-out forwards}
 @keyframes rip2{to{transform:scale(16);opacity:0}}
+
+/* ==== عملي: desktop-first work tracker ==== */
+.wrap:has(#p-work.on){max-width:1180px}
+.w-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+@media (min-width:960px){.w-grid{grid-template-columns:minmax(0,1fr) 340px}}
+.w-main,.w-side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.w-add{display:grid;grid-template-columns:minmax(0,2.2fr) 96px 96px minmax(0,1.3fr) auto;gap:8px;align-items:end}
+@media (max-width:700px){.w-add{grid-template-columns:1fr 1fr}.w-add .w-t,.w-add .w-p{grid-column:1/-1}}
+.w-it{align-items:center}
+.w-it .meta .chip{cursor:pointer}
+.w-it .w-clk{font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--muted);min-width:56px;text-align:center}
+.w-it .play{width:34px;height:34px}
+.w-it .icon-btn.on{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.w-mit{border:1.5px solid var(--accent);background:color-mix(in srgb,var(--accent) 5%,var(--surface))}
+.w-mit .lbl{font-size:12.5px;color:var(--accent);font-weight:600}
+.w-r-g{display:flex;flex-direction:column;gap:2px;padding-top:8px;border-top:1px solid var(--line)}
+.w-r-g:first-of-type{border-top:0;padding-top:0}
+.w-r-g h3{font-size:13px;color:var(--muted);font-weight:600;margin:2px 0}
+.w-r{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:14.5px}
+.w-r .check{margin:0}
+.w-r .w-note{font-size:12.5px;color:var(--muted)}
+.w-r.on .w-note{text-decoration:none}
+.w-r.on .nm{color:var(--muted);text-decoration:line-through}
+.w-cnt{display:flex;align-items:center;gap:6px;margin-inline-start:auto}
+.w-cnt b{min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
+.w-wait{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.w-wait:first-of-type{border-top:0}
+.w-ts td,.w-ts th{font-size:12.5px}
+.w-rep{white-space:pre-wrap;background:var(--surface2);border-radius:12px;padding:12px;font-size:14px;line-height:1.8}
+html.focus nav.bottom,html.focus #subnav,html.focus .page:not(#p-work),html.focus #expiry{display:none!important}
+html.focus body{padding-bottom:40px}
+html.focus .ph{position:sticky;top:env(safe-area-inset-top,0px);z-index:15;background:var(--bg);padding-block:14px 10px}
 </style>
 
 <div class="wrap">
@@ -1095,6 +1127,12 @@ nav.bottom button.on svg{animation:hop2 .4s var(--ease)}
     <summary><span>التذكيرات</span><span class="small muted" id="remState"></span></summary>
     <div class="body sec" style="padding:12px" id="remBody"></div>
   </details>
+</section>
+
+<!-- ============ WORK ============ -->
+<section class="page" id="p-work">
+  <div class="ph"><h1>عملي</h1><button class="btn sm ghost" data-act="wFocus" id="wFocusBtn">وضع العمل</button></div>
+  <div id="workBody"></div>
 </section>
 
 <!-- ============ PROJECTS ============ -->
@@ -1279,15 +1317,15 @@ const IC = {
 
 /* ---------- state & store ---------- */
 const S = {
-  items: [], notes: [], files: [], vault: [], meta: {}, habitlog: {}, workouts: [], gymlog: {}, gymDay: null, gymProg: null, words: [], engdaily: {}, money: [], goals: [], shop: [], cars: [], foodlog: {}, qlog: {}, reviews: {}, subs: [], wallet: null, engTab: "review", engSource: "",
+  items: [], notes: [], files: [], vault: [], meta: {}, habitlog: {}, wtasks: [], wlog: {}, wWeek: 0, wEditR: false, workouts: [], gymlog: {}, gymDay: null, gymProg: null, words: [], engdaily: {}, money: [], goals: [], shop: [], cars: [], foodlog: {}, qlog: {}, reviews: {}, subs: [], wallet: null, engTab: "review", engSource: "",
   filter: "all", branch: null, review: null, confirm: null, habitEdit: false,
   noteSec: "lamasat", lamKind: "all", project: null, fileTag: null, pendingFiles: [],
   vaultKey: null, dec: {}, showPw: {}, fileGroup: "", fileSub: "",
 };
 const loadedCols = new Set();
 let db = null, base = null, assets = null, sample = null, mcp = null, downloads = null;
-const COLS = ["items", "notes", "files", "vault", "meta", "habitlog", "workouts", "gymlog", "words", "engdaily", "money", "goals", "shop", "cars", "foodlog", "qlog", "reviews", "subs"];
-const MAPCOLS = ["meta", "habitlog", "gymlog", "engdaily", "foodlog", "qlog", "reviews"];
+const COLS = ["wtasks", "wlog", "items", "notes", "files", "vault", "meta", "habitlog", "workouts", "gymlog", "words", "engdaily", "money", "goals", "shop", "cars", "foodlog", "qlog", "reviews", "subs"];
+const MAPCOLS = ["wlog", "meta", "habitlog", "gymlog", "engdaily", "foodlog", "qlog", "reviews"];
 
 function memApply(col, id, data, merge) {
   if (col === "meta") { S.meta[id] = merge ? deepMerge(S.meta[id] || {}, data) : data; return; }
@@ -3085,6 +3123,228 @@ function celebrate(msg) {
   document.body.append(box, m); setTimeout(() => { box.remove(); m.remove(); }, 2300);
 }
 
+/* ---------- عملي: work tasks, routine, waiting list, day shutdown, weekly timesheet ---------- */
+const W_ROUTINE = [
+  { id: "hijazi", name: "دورة حجازي", group: "الإنجليزي", kind: "check" },
+  { id: "engrev", name: "مراجعة الكلمات في دفتري", group: "الإنجليزي", kind: "check", link: "eng" },
+  { id: "storia", name: "قراءة في استوريا", group: "الإنجليزي", kind: "check" },
+  { id: "quran", name: "ورد القرآن", group: "القرآن", kind: "check", note: "بعد الظهر", link: "quran" },
+  { id: "water", name: "شرب الماء", group: "الماء", kind: "count", target: 8, unit: "أكواب" },
+];
+const wRoutine = () => S.meta.work?.routine || W_ROUTINE;
+const wLog = d => S.wlog[d] || {};
+const isWorkday = d => { const g = parseISO(d).getDay(); return g !== 5 && g !== 6; };
+const nextWorkday = d => { let x = addDays(d, 1); while (!isWorkday(x)) x = addDays(x, 1); return x; };
+const hm2m = t => { if (!/^\d{1,2}:\d{2}$/.test(t || "")) return null; const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+function wProjects() {
+  const seen = new Map();
+  S.wtasks.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).forEach(t => { if (t.project && !seen.has(t.project)) seen.set(t.project, 1); });
+  (S.meta.work?.projects || []).forEach(p => { if (!seen.has(p)) seen.set(p, 1); });
+  return [...seen.keys()];
+}
+/* seconds spent on a task on day d: timer log if any, else the typed from/to on the task's own day */
+function wSecsOn(t, d) {
+  let s = 0;
+  if (t.log && Object.keys(t.log).length) s = t.log[d] || 0;
+  else if (t.date === d) { const a = hm2m(t.from), b = hm2m(t.to); if (a != null && b != null && b > a) s = (b - a) * 60; }
+  if (t.runStart && d === today()) s += (Date.now() - t.runStart) / 1000;
+  return s;
+}
+const wSecs = t => { const days = new Set([t.date, ...Object.keys(t.log || {})]); let s = 0; days.forEach(d => s += wSecsOn(t, d)); return s; };
+const fmtH = sec => { const m = Math.round(sec / 60); return m < 60 ? `${ar(m)}د` : `${ar(Math.floor(m / 60))}س${m % 60 ? " " + ar(m % 60) + "د" : ""}`; };
+function rDone(it, d) {
+  const r = wLog(d).r || {};
+  if (it.kind === "count") return (+r[it.id] || 0) >= (+it.target || 1);
+  if (r[it.id]) return true;
+  if (it.link === "eng") return !!S.meta.eng?.days?.[d];
+  if (it.link === "quran") return (S.qlog[d]?.pages || 0) > 0;
+  return false;
+}
+function wStreak() {
+  const rs = wRoutine(); if (!rs.length) return 0;
+  let n = 0, d = today(); if (!rs.every(it => rDone(it, d))) d = addDays(d, -1);
+  for (let i = 0; i < 400; i++, d = addDays(d, -1)) { if (!isWorkday(d)) continue; if (rs.every(it => rDone(it, d))) n++; else break; }
+  return n;
+}
+let wCarried = "";
+function wCarry() {
+  const t0 = today(); if (wCarried === t0 || (base && !loadedCols.has("wtasks"))) return; wCarried = t0;
+  S.wtasks.filter(t => !t.done && t.status !== "wait" && t.date && t.date < t0).forEach(t => patch("wtasks", t.id, { date: t0, rolled: (t.rolled || 0) + Math.max(1, dayDiff(t.date, t0)) }));
+}
+function wRow(t) {
+  const mit = wLog(today()).mit === t.id, live = !!t.runStart, secs = wSecs(t);
+  const time = t.from || t.to ? `${t.from ? fmtTime(t.from) : "؟"} – ${t.to ? fmtTime(t.to) : "؟"}` : "بدون وقت";
+  return `<div class="it w-it ${t.done ? "done" : ""}">
+    <button class="check ${t.done ? "on" : ""}${popc("w:" + t.id)}" data-act="wDone" data-id="${t.id}" aria-label="تمت">${t.done ? IC.check : ""}</button>
+    <div class="main"><span class="ttl" data-act="wEdit" data-id="${t.id}">${esc(t.title)}</span>
+      <div class="meta"><button class="chip" data-act="wEdit" data-id="${t.id}">${time}</button>${t.project ? `<span class="chip"><span class="dot" style="color:var(--work)"></span>${esc(t.project)}</span>` : ""}
+      ${t.rolled ? `<span class="chip st-late">مؤجلة ${t.rolled === 1 ? "يوم" : t.rolled === 2 ? "يومين" : ar(t.rolled) + " أيام"}</span>` : ""}</div></div>
+    <span class="w-clk" id="wc-${t.id}">${secs >= 60 || live ? fmtH(secs) : ""}</span>
+    ${t.done ? "" : `<button class="play ${live ? "live" : ""}" data-act="wTimer" data-id="${t.id}" aria-label="${live ? "أوقف المؤقت" : "شغّل المؤقت"}">${live ? IC.pause : IC.play}</button>`}
+    <button class="icon-btn ${mit ? "on" : ""}" data-act="wMit" data-id="${t.id}" aria-label="أهم مهمة اليوم" title="أهم مهمة اليوم">★</button>
+    ${t.done ? "" : `<button class="icon-btn" data-act="wWait" data-id="${t.id}" aria-label="بانتظار أحد" title="بانتظار أحد">⏳</button>`}
+  </div>`;
+}
+function wTick() {
+  if (curTab !== "work") return;
+  S.wtasks.forEach(t => { if (t.runStart) { const el = document.getElementById("wc-" + t.id); if (el) el.textContent = fmtH(wSecs(t)); } });
+}
+function renderWork() {
+  const body = $("#workBody"); if (!body) return;
+  /* keep what is being typed (and the cursor) across a re-render, so new tasks appear while you stay in the add box */
+  const keep = {}; body.querySelectorAll("input[id],select[id],textarea[id]").forEach(i => keep[i.id] = i.value);
+  const ae = document.activeElement, focusId = body.contains(ae) && ae.id ? ae.id : null, caret = focusId && ae.selectionStart != null ? [ae.selectionStart, ae.selectionEnd] : null;
+  S.wPending = false; wCarry();
+  const focus = document.documentElement.classList.contains("focus");
+  $("#wFocusBtn").textContent = focus ? "اطلع من وضع العمل" : "وضع العمل";
+  const t0 = today(), L = wLog(t0);
+  const todays = S.wtasks.filter(t => t.status !== "wait" && (t.date === t0 || (t.done && t.doneAt && iso(new Date(t.doneAt)) === t0 && t.date <= t0)))
+    .sort((a, b) => (a.done - b.done) || ((hm2m(a.from) ?? 9999) - (hm2m(b.from) ?? 9999)) || (a.createdAt - b.createdAt));
+  const done = todays.filter(t => t.done).length, secsToday = S.wtasks.reduce((s, t) => s + wSecsOn(t, t0), 0);
+  const mitT = S.wtasks.find(t => t.id === L.mit);
+  const waits = S.wtasks.filter(t => t.status === "wait" && !t.done).sort((a, b) => (a.follow || "9").localeCompare(b.follow || "9"));
+  const projs = wProjects(), lastP = S.wLastProject ?? (projs[0] || "");
+  // routine
+  const groups = []; wRoutine().forEach(it => { let g = groups.find(x => x.name === it.group); if (!g) groups.push(g = { name: it.group, items: [] }); g.items.push(it); });
+  const rs = wRoutine(), rDoneN = rs.filter(it => rDone(it, t0)).length, streak = wStreak();
+  const routine = groups.map(g => `<div class="w-r-g"><h3>${esc(g.name)}</h3>${g.items.map(it => {
+    const on = rDone(it, t0), v = +(L.r || {})[it.id] || 0;
+    if (it.kind === "count") return `<div class="w-r ${on ? "on" : ""}"><span class="nm">${esc(it.name)}</span>${S.wEditR ? `<button class="icon-btn sm" data-act="wRDel" data-id="${it.id}" aria-label="احذف">${IC.x}</button>` : `<span class="w-cnt"><button class="btn sm ghost" data-act="wRCount" data-id="${it.id}" data-d="-1" aria-label="أنقص">−</button><b>${ar(v)}/${ar(it.target || 1)}</b><button class="btn sm ${on ? "ghost" : "pri"}" data-act="wRCount" data-id="${it.id}" data-d="1" aria-label="زد">+</button></span>`}</div>`;
+    return `<div class="w-r ${on ? "on" : ""}">${S.wEditR ? `<button class="icon-btn sm" data-act="wRDel" data-id="${it.id}" aria-label="احذف">${IC.x}</button>` : `<button class="check ${on ? "on" : ""}" data-act="wRTick" data-id="${it.id}" aria-label="${esc(it.name)}">${on ? IC.check : ""}</button>`}
+      <span class="nm grow">${esc(it.name)}${it.note ? ` <span class="w-note">· ${esc(it.note)}</span>` : ""}${it.link && rDone(it, t0) && !(L.r || {})[it.id] ? ` <span class="w-note">· من دفتري</span>` : ""}</span></div>`;
+  }).join("")}</div>`).join("");
+  const rEdit = S.wEditR ? `<div class="sec" style="gap:8px;border-top:1px solid var(--line);padding-top:10px">
+      <div class="grid2"><label class="f">البند<input type="text" id="wRName" placeholder="مثال: تمارين تمدد"></label><label class="f">المجموعة<input type="text" id="wRGroup" list="wRGroups" placeholder="الإنجليزي"><datalist id="wRGroups">${groups.map(g => `<option value="${esc(g.name)}">`).join("")}</datalist></label></div>
+      <div class="grid2"><label class="f">النوع<select id="wRKind"><option value="check">علامة صح</option><option value="count">عدّاد</option></select></label><label class="f">الهدف (للعدّاد)<input type="number" id="wRTarget" min="1" value="8"></label></div>
+      <label class="f">ملاحظة (اختياري)<input type="text" id="wRNote" placeholder="بعد الظهر"></label>
+      <div class="row"><button class="btn pri sm" data-act="wRAdd">أضف</button></div></div>` : "";
+  // waiting
+  const waitHTML = waits.length ? waits.map(t => { const late = t.follow && t.follow <= t0;
+    return `<div class="w-wait"><b>${esc(t.title)}</b><div class="row wrapr small">${t.who ? `<span class="muted">بانتظار: ${esc(t.who)}</span>` : ""}${t.project ? `<span class="chip">${esc(t.project)}</span>` : ""}
+      ${t.follow ? `<span class="chip ${late ? "st-late" : ""}">${late ? "تابع اليوم" : "تابع " + dayLabel(t.follow)}</span>` : ""}</div>
+      <div class="row"><button class="btn sm ghost" data-act="wBack" data-id="${t.id}">رجّعها لمهامي</button><button class="btn sm ghost" data-act="wWaitDone" data-id="${t.id}">تمت</button><button class="btn sm ghost" data-act="wEdit" data-id="${t.id}">تعديل</button></div></div>`; }).join("")
+    : `<div class="empty" style="padding:6px 0;text-align:start">ما فيه شي واقف على أحد. لما مهمة تنتظر رد أو اعتماد، اضغط ⏳ عندها.</div>`;
+  body.innerHTML = `<div class="w-grid">
+    <div class="w-main">
+      ${mitT ? `<div class="card w-mit sec" style="gap:6px"><span class="lbl">أهم مهمة اليوم</span><div class="row"><b class="grow">${esc(mitT.title)}</b>${mitT.done ? `<span class="chip st-today">تمت ✓</span>` : `<button class="btn sm pri" data-act="wTimer" data-id="${mitT.id}">${mitT.runStart ? "أوقف" : "ابدأ"}</button>`}</div></div>`
+        : `<div class="banner" style="font-size:13.5px">اختر أهم مهمة اليوم بالنجمة ★ عندها، اللي لو ما سويت غيرها يكون يومك ناجح.</div>`}
+      <div class="card w-add" id="wAddRow">
+        <label class="f w-t">المهمة<input type="text" id="wTitle" placeholder="مثال: مراجعة تقرير الصيانة" autocomplete="off"></label>
+        <label class="f">من<input type="time" id="wFrom"></label>
+        <label class="f">إلى<input type="time" id="wTo"></label>
+        <label class="f w-p">المشروع<input type="text" id="wProj" list="wProjList" value="${esc(lastP)}" placeholder="اسم المشروع" autocomplete="off"><datalist id="wProjList">${projs.map(p => `<option value="${esc(p)}">`).join("")}</datalist></label>
+        <button class="btn pri" data-act="wAdd">أضف</button>
+      </div>
+      <div class="sec-h"><h2>مهام اليوم</h2><span class="count">${ar(done)} من ${ar(todays.length)}${secsToday >= 60 ? " · " + fmtH(secsToday) : ""}</span></div>
+      <div class="list">${todays.length ? todays.map(wRow).join("") : `<div class="empty">ما فيه مهام اليوم. اكتب أول مهمة فوق واضغط Enter.</div>`}</div>
+      <div class="row">${L.closed ? `<span class="chip st-today">قفلت يومك ✓</span><button class="btn sm ghost" data-act="wShut">راجع الإقفال</button>` : `<button class="btn pri" data-act="wShut">أقفل يومي</button><span class="small muted">دقيقتين آخر الدوام: وش خلص، ووين يروح الباقي، وأهم مهمة لبكرة</span>`}</div>
+      ${wTimesheet()}
+    </div>
+    <aside class="w-side">
+      <div class="card sec" style="gap:8px">
+        <div class="sec-h"><h2>الروتين</h2><span class="count">${ar(rDoneN)} من ${ar(rs.length)}${streak ? ` · ${ar(streak)} ${streak === 1 ? "يوم" : "أيام"} متواصلة` : ""}</span><button class="btn sm ghost" data-act="wREdit">${S.wEditR ? "انتهيت" : "تعديل"}</button></div>
+        ${routine}${rEdit}
+      </div>
+      <div class="card sec" style="gap:4px"><div class="sec-h"><h2>بانتظار</h2><span class="count">${waits.length ? ar(waits.length) : ""}</span></div>${waitHTML}</div>
+    </aside></div>`;
+  for (const id in keep) { const el = document.getElementById(id); if (el && body.contains(el) && id !== "wProj") el.value = keep[id]; }
+  if ("wProj" in keep && $("#wProj")) $("#wProj").value = keep.wProj;
+  if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); if (caret) try { el.setSelectionRange(...caret); } catch (e) { } } }
+}
+function wWeekDays() { const ws = addDays(wkStartSun(today()), S.wWeek * 7); return [...Array(7)].map((_, i) => addDays(ws, i)); }
+const wkStartSun = d => addDays(d, -parseISO(d).getDay());
+function wWeekData() {
+  const days = wWeekDays(), rows = {};
+  S.wtasks.forEach(t => days.forEach(d => { const s = wSecsOn(t, d); if (s > 0) { const p = t.project || "بدون مشروع"; (rows[p] ||= {})[d] = (rows[p][d] || 0) + s; } }));
+  return { days, rows };
+}
+function wTimesheet() {
+  const { days, rows } = wWeekData();
+  const show = days.filter(d => isWorkday(d) || Object.values(rows).some(r => r[d]));
+  const ps = Object.keys(rows), tot = d => ps.reduce((s, p) => s + (rows[p][d] || 0), 0), all = show.reduce((s, d) => s + tot(d), 0);
+  const h = s => s ? ar((Math.round(s / 360) / 10).toString()) : "—";
+  const label = S.wWeek === 0 ? "هذا الأسبوع" : S.wWeek === -1 ? "الأسبوع الماضي" : `${fmtDate(days[0])}`;
+  return `<details class="fold" ${S.wTsOpen ? "open" : ""} id="wTs"><summary><span>الساعات بالمشروع</span><span class="small muted">${label} · ${h(all)} ساعة</span></summary>
+    <div class="body sec" style="padding:12px">
+      <div class="row" style="justify-content:space-between"><button class="btn sm ghost" data-act="wWeekNav" data-d="-1">→ الأسبوع اللي قبله</button><b>${label}</b><button class="btn sm ghost" data-act="wWeekNav" data-d="1" ${S.wWeek >= 0 ? "disabled" : ""}>اللي بعده ←</button></div>
+      ${ps.length ? `<div class="tbl-wrap"><table class="prog w-ts"><thead><tr><th>المشروع</th>${show.map(d => `<th>${WD[parseISO(d).getDay()].replace("ال", "")}<br>${ar(parseISO(d).getDate())}</th>`).join("")}<th>المجموع</th></tr></thead>
+        <tbody>${ps.map(p => `<tr><th scope="row">${esc(p)}</th>${show.map(d => `<td>${h(rows[p][d])}</td>`).join("")}<td class="tot">${h(show.reduce((s, d) => s + (rows[p][d] || 0), 0))}</td></tr>`).join("")}
+        <tr><th scope="row">المجموع</th>${show.map(d => `<td class="tot">${h(tot(d))}</td>`).join("")}<td class="tot">${h(all)}</td></tr></tbody></table></div>` : `<div class="empty">ما فيه ساعات مسجلة هالأسبوع. سجّل وقت المهمة (من، إلى) أو شغّل المؤقت ▶.</div>`}
+      <div class="row wrapr"><button class="btn sm ghost" data-act="wReport">انسخ تقرير الأسبوع</button><button class="btn sm ghost" data-act="wReportAI">صِغه بكلود</button></div>
+      <div id="wRepOut"></div>
+    </div></details>`;
+}
+function wReportText() {
+  const { days, rows } = wWeekData(), ws = days[0], we = days[6];
+  const inWeek = t => t.done && t.doneAt && iso(new Date(t.doneAt)) >= ws && iso(new Date(t.doneAt)) <= we;
+  const ps = new Set([...Object.keys(rows), ...S.wtasks.filter(inWeek).map(t => t.project || "بدون مشروع")]);
+  const hrs = p => Math.round(days.reduce((s, d) => s + (rows[p]?.[d] || 0), 0) / 360) / 10;
+  let out = `تقرير الأسبوع (${fmtDate(ws)} – ${fmtDate(we)})\n`;
+  const total = [...ps].reduce((s, p) => s + hrs(p), 0); if (total) out += `مجموع الساعات: ${ar(total)}\n`;
+  ps.forEach(p => { const ts = S.wtasks.filter(t => inWeek(t) && (t.project || "بدون مشروع") === p); out += `\n${p}${hrs(p) ? ` (${ar(hrs(p))} ساعة)` : ""}\n` + (ts.length ? ts.map(t => `• ${t.title}`).join("\n") : "• (ساعات بدون مهام منجزة)") + "\n"; });
+  const waits = S.wtasks.filter(t => t.status === "wait" && !t.done);
+  if (waits.length) out += `\nبانتظار:\n` + waits.map(t => `• ${t.title}${t.who ? " — " + t.who : ""}${t.follow ? " (متابعة " + fmtDate(t.follow) + ")" : ""}`).join("\n") + "\n";
+  const open = S.wtasks.filter(t => !t.done && t.status !== "wait");
+  if (open.length) out += `\nمفتوحة للأسبوع الجاي:\n` + open.slice(0, 12).map(t => `• ${t.title}${t.project ? " — " + t.project : ""}`).join("\n") + "\n";
+  return out;
+}
+async function wStopTimer(t) {
+  if (!t.runStart) return;
+  const d = today(), add = (Date.now() - t.runStart) / 1000;
+  const log = { ...(t.log || {}) };
+  if (!Object.keys(log).length && t.date === d) { const a = hm2m(t.from), b = hm2m(t.to); if (a != null && b != null && b > a) log[d] = (b - a) * 60; }
+  log[d] = (log[d] || 0) + add;
+  await patch("wtasks", t.id, { runStart: null, log, to: nowHM() });
+}
+function wSheetEdit(t) {
+  const projs = wProjects();
+  openSheet(`<h2>${t.status === "wait" ? "مهمة بانتظار" : "تعديل المهمة"}</h2>
+    <label class="f">المهمة<input type="text" id="weTitle" value="${esc(t.title)}"></label>
+    <div class="grid3"><label class="f">اليوم<input type="date" id="weDate" value="${esc(t.date || today())}"></label><label class="f">من<input type="time" id="weFrom" value="${esc(t.from || "")}"></label><label class="f">إلى<input type="time" id="weTo" value="${esc(t.to || "")}"></label></div>
+    <label class="f">المشروع<input type="text" id="weProj" list="weProjList" value="${esc(t.project || "")}"><datalist id="weProjList">${projs.map(p => `<option value="${esc(p)}">`).join("")}</datalist></label>
+    ${t.status === "wait" ? `<div class="grid2"><label class="f">بانتظار مين؟<input type="text" id="weWho" value="${esc(t.who || "")}"></label><label class="f">تاريخ المتابعة<input type="date" id="weFollow" value="${esc(t.follow || "")}"></label></div>` : ""}
+    ${t.log && Object.keys(t.log).length ? `<p class="small muted" style="margin:0">الوقت مسجّل بالمؤقت (${fmtH(wSecs(t))}). إذا غيّرت «من» و«إلى» يصير الحساب عليهم بدل المؤقت.</p>` : ""}
+    <div class="row"><button class="btn pri" data-act="wSave" data-id="${t.id}">احفظ</button><button class="btn ghost" data-act="closeSheet">إلغاء</button><span class="grow"></span><button class="btn sm ghost" data-act="wDelAsk" data-id="${t.id}">احذف</button></div>
+    <div id="weDel"></div>`);
+}
+function wSheetShut() {
+  const t0 = today(), nx = nextWorkday(t0);
+  const open = S.wtasks.filter(t => !t.done && t.status !== "wait" && t.date === t0);
+  const doneT = S.wtasks.filter(t => t.done && t.doneAt && iso(new Date(t.doneAt)) === t0);
+  const byP = {}; S.wtasks.forEach(t => { const s = wSecsOn(t, t0); if (s > 0) byP[t.project || "بدون مشروع"] = (byP[t.project || "بدون مشروع"] || 0) + s; });
+  const cand = [...open, ...S.wtasks.filter(t => !t.done && t.status !== "wait" && t.date === nx)];
+  openSheet(`<h2>إقفال اليوم</h2>
+    <div class="card sec" style="gap:6px"><b>خلصت ${ar(doneT.length)} ${doneT.length === 1 ? "مهمة" : "مهام"}</b>${Object.keys(byP).length ? `<div class="small muted">${Object.entries(byP).map(([p, s]) => `${esc(p)}: ${fmtH(s)}`).join(" · ")}</div>` : ""}</div>
+    ${open.length ? `<h3>الباقي، وين يروح؟</h3>${open.map(t => `<div class="row" style="justify-content:space-between;gap:8px"><span class="grow">${esc(t.title)}</span>
+      <select data-shut="${t.id}" style="max-width:150px"><option value="next">${dayName(nx)}</option><option value="wait">بانتظار أحد</option><option value="del">احذفها</option></select></div>`).join("")}` : `<p class="muted" style="margin:0">ما بقى شي مفتوح اليوم. ما شاء الله.</p>`}
+    <label class="f">أهم مهمة ${dayName(nx) === "الأحد" ? "يوم الأحد" : "لبكرة"}<select id="shutMit"><option value="">— اختر لاحقاً —</option>${cand.map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join("")}</select></label>
+    <div class="row"><button class="btn pri" data-act="wShutSave">أقفل يومي</button><button class="btn ghost" data-act="closeSheet">إلغاء</button></div>`);
+}
+/* work mode: only this page is reachable; leaving needs the vault PIN when one exists */
+function wInitFocus() {
+  let on = location.hash === "#work"; try { if (localStorage.getItem("abuMalikFocus") === "1") on = true; } catch (e) { }
+  if (on) { document.documentElement.classList.add("focus"); curTab = "work"; setTabRaw("work"); }
+}
+function setTabRaw(v) { document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "p-" + v)); }
+async function wFocusToggle() {
+  const root = document.documentElement;
+  if (!root.classList.contains("focus")) {
+    try { localStorage.setItem("abuMalikFocus", "1"); } catch (e) { }
+    root.classList.add("focus"); try { location.hash = "work"; } catch (e) { }
+    renderWork(); toast("وضع العمل: ما يظهر إلا «عملي». للخروج تحتاج رقمك السري"); return;
+  }
+  if (S.meta.vault) {
+    openSheet(`<h2>الخروج من وضع العمل</h2><p class="small muted" style="margin:0">اكتب رقمك السري (نفس رقم «الوصفات»).</p>
+      <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="wExitPin" autocomplete="off" aria-label="الرقم السري">
+      <div class="row"><button class="btn pri" data-act="wExit">اطلع</button><button class="btn ghost" data-act="closeSheet">إلغاء</button></div>`, b => b.querySelector("#wExitPin").focus());
+  } else wLeaveFocus();
+}
+function wLeaveFocus() {
+  try { localStorage.removeItem("abuMalikFocus"); } catch (e) { }
+  document.documentElement.classList.remove("focus"); try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { }
+  closeSheet(); setTab("work");
+}
+
 /* ---------- reminders through Google Calendar (the page cannot notify while closed) ---------- */
 const REM_TXT = { 30: "باقي شهر على انتهاء", 7: "باقي أسبوع على انتهاء", 3: "باقي ٣ أيام على تجديد", 1: "قرب انتهاء" };
 async function calEvent(summary, date, time, extra = {}) {
@@ -3304,7 +3564,7 @@ document.addEventListener("pointerdown", e => {
 /* ---------- hubs (bottom navigation groups) ---------- */
 const HUBS = [
   { id: "today", label: "اليوم", tabs: [["today", "اليوم"]] },
-  { id: "work", label: "أعمالي", tabs: [["projects", "المشاريع"], ["goals", "الأهداف"], ["money", "المالية"]] },
+  { id: "work", label: "أعمالي", tabs: [["work", "عملي"], ["projects", "المشاريع"], ["goals", "الأهداف"], ["money", "المالية"]] },
   { id: "self", label: "نفسي", tabs: [["gym", "تمريني"], ["food", "غذائي"], ["eng", "إنجليزي"], ["quran", "قرآني"]] },
   { id: "home", label: "بيتي", tabs: [["shop", "المشتريات"], ["car", "السيارة"]] },
   { id: "book", label: "دفتري", tabs: [["notes", "الدفتر"], ["files", "الوثائق"], ["kitchen", "وصفات"]] },
@@ -3643,6 +3903,7 @@ ${JSON.stringify(st)}
 let curTab = "today";
 function renderAll() {
   renderToday();
+  if (curTab === "work") renderWork();
   if (curTab === "projects") renderProjects();
   if (curTab === "notes") renderNotes();
   if (curTab === "files") renderFiles();
@@ -3658,6 +3919,7 @@ function renderAll() {
   rollNumbers();
 }
 function setTab(v) {
+  if (document.documentElement.classList.contains("focus") && v !== "work") return;
   curTab = v; S.confirm = null; const hub = hubOf(v); lastTab[hub.id] = v;
   try { localStorage.setItem("abuMalikTabs", JSON.stringify(lastTab)); } catch (e) { }
   document.querySelectorAll("nav.bottom button").forEach(b => b.classList.toggle("on", b.dataset.v === hub.id));
@@ -3775,6 +4037,75 @@ const A = {
     if (habitList().some(h => h.id === "sport")) { const hl = S.habitlog[d]?.done || {}; if (!hl.sport) await put("habitlog", d, { done: { ...hl, sport: true } }); }
     celebrate("عافية! خلصت تمرين اليوم"); },
   planner: openPlanner, planGen: genPlan, planSave: savePlan,
+  wFocus: wFocusToggle,
+  wExit: async () => { const p = en($("#wExitPin")?.value.trim() || ""); try { const k = await deriveKey(p, S.meta.vault.salt); const r = await dec(k, S.meta.vault); if (r.ok !== "baraka") throw 0; wLeaveFocus(); } catch (e) { toast("الرقم غلط"); const i = $("#wExitPin"); if (i) { i.value = ""; i.focus(); } } },
+  wAdd: async () => {
+    const title = $("#wTitle").value.trim(); if (!title) { $("#wTitle").focus(); return; }
+    const project = $("#wProj").value.trim(), from = $("#wFrom").value, to = $("#wTo").value;
+    S.wLastProject = project;
+    if (project && !(S.meta.work?.projects || []).includes(project)) put("meta", "work", { ...(S.meta.work || {}), projects: [...(S.meta.work?.projects || []), project] });
+    $("#wTitle").value = ""; $("#wFrom").value = ""; $("#wTo").value = ""; $("#wTitle").focus();
+    await put("wtasks", newId(), { title, project, from, to, date: today(), done: false, createdAt: Date.now() });
+  },
+  wDone: async b => { const t = S.wtasks.find(x => x.id === b.dataset.id); if (!t) return; if (!t.done) { popMark("w:" + t.id); await wStopTimer(t); }
+    await patch("wtasks", t.id, { done: !t.done, doneAt: t.done ? null : Date.now() });
+    if (!t.done && wLog(today()).mit === t.id) celebrate("خلصت أهم مهمة اليوم"); },
+  wTimer: async b => { const t = S.wtasks.find(x => x.id === b.dataset.id); if (!t) return;
+    if (t.runStart) { await wStopTimer(t); return; }
+    for (const o of S.wtasks.filter(x => x.runStart && x.id !== t.id)) await wStopTimer(o);
+    await patch("wtasks", t.id, { runStart: Date.now(), ...(t.from ? {} : { from: nowHM() }), ...(t.date !== today() ? { date: today() } : {}) }); },
+  wMit: b => { const d = today(), L = wLog(d); put("wlog", d, { ...L, mit: L.mit === b.dataset.id ? "" : b.dataset.id }); },
+  wWait: b => { const t = S.wtasks.find(x => x.id === b.dataset.id); if (!t) return;
+    openSheet(`<h2>بانتظار أحد</h2><p class="muted" style="margin:0">${esc(t.title)}</p>
+      <div class="grid2"><label class="f">بانتظار مين؟<input type="text" id="wwWho" placeholder="المقاول، المدير، المالية…"></label><label class="f">أتابع يوم<input type="date" id="wwFollow" value="${nextWorkday(nextWorkday(today()))}"></label></div>
+      <div class="row"><button class="btn pri" data-act="wWaitSave" data-id="${t.id}">احفظ</button><button class="btn ghost" data-act="closeSheet">إلغاء</button></div>`, x => x.querySelector("#wwWho").focus()); },
+  wWaitSave: async b => { const t = S.wtasks.find(x => x.id === b.dataset.id); if (!t) return; await wStopTimer(t);
+    await patch("wtasks", t.id, { status: "wait", who: $("#wwWho").value.trim(), follow: $("#wwFollow").value }); closeSheet(); toast("انتقلت لقائمة «بانتظار»"); },
+  wBack: b => patch("wtasks", b.dataset.id, { status: null, date: today() }),
+  wWaitDone: b => patch("wtasks", b.dataset.id, { status: null, done: true, doneAt: Date.now() }),
+  wEdit: b => { const t = S.wtasks.find(x => x.id === b.dataset.id); if (t) wSheetEdit(t); },
+  wSave: async b => { const t = S.wtasks.find(x => x.id === b.dataset.id); if (!t) return;
+    const from = $("#weFrom").value, to = $("#weTo").value, project = $("#weProj").value.trim();
+    const upd = { title: $("#weTitle").value.trim() || t.title, date: $("#weDate").value || t.date, from, to, project };
+    if ((from !== (t.from || "") || to !== (t.to || "")) && !t.runStart) upd.log = null;
+    if ($("#weWho")) { upd.who = $("#weWho").value.trim(); upd.follow = $("#weFollow").value; }
+    if (project && !(S.meta.work?.projects || []).includes(project)) put("meta", "work", { ...(S.meta.work || {}), projects: [...(S.meta.work?.projects || []), project] });
+    await patch("wtasks", t.id, upd); closeSheet(); },
+  wDelAsk: b => { $("#weDel").innerHTML = `<div class="confirm" style="border-radius:12px"><p>تحذف هذه المهمة نهائياً؟</p><button class="btn danger sm" data-act="wDelYes" data-id="${b.dataset.id}">نعم، احذف</button><button class="btn ghost sm" data-act="closeSheet">تراجع</button></div>`; },
+  wDelYes: b => { del("wtasks", b.dataset.id); closeSheet(); },
+  wShut: wSheetShut,
+  wShutSave: async () => {
+    const t0 = today(), nx = nextWorkday(t0);
+    for (const sel of document.querySelectorAll("[data-shut]")) {
+      const t = S.wtasks.find(x => x.id === sel.dataset.shut); if (!t) continue; await wStopTimer(t);
+      if (sel.value === "next") await patch("wtasks", t.id, { date: nx, rolled: (t.rolled || 0) + 1 });
+      else if (sel.value === "wait") await patch("wtasks", t.id, { status: "wait", follow: nx });
+      else await del("wtasks", t.id);
+    }
+    const mit = $("#shutMit").value;
+    await put("wlog", t0, { ...wLog(t0), closed: true });
+    if (mit) await put("wlog", nx, { ...wLog(nx), mit });
+    closeSheet(); celebrate("قفلت يومك. يعطيك العافية");
+  },
+  wRTick: b => { const d = today(), L = wLog(d), r = { ...(L.r || {}) }; const it = wRoutine().find(x => x.id === b.dataset.id);
+    const was = it && rDone(it, d); r[b.dataset.id] = !was; put("wlog", d, { ...L, r });
+    if (!was && wRoutine().every(x => x.id === b.dataset.id || rDone(x, d))) celebrate("كمّلت روتين اليوم"); },
+  wRCount: b => { const d = today(), L = wLog(d), r = { ...(L.r || {}) }; r[b.dataset.id] = Math.max(0, (+r[b.dataset.id] || 0) + +b.dataset.d); put("wlog", d, { ...L, r }); },
+  wREdit: () => { S.wEditR = !S.wEditR; renderWork(); },
+  wRDel: b => put("meta", "work", { ...(S.meta.work || {}), routine: wRoutine().filter(x => x.id !== b.dataset.id) }),
+  wRAdd: () => { const name = $("#wRName").value.trim(); if (!name) { $("#wRName").focus(); return; }
+    const kind = $("#wRKind").value, it = { id: newId(), name, group: $("#wRGroup").value.trim() || "عام", kind, note: $("#wRNote").value.trim() };
+    if (kind === "count") { it.target = +$("#wRTarget").value || 1; }
+    put("meta", "work", { ...(S.meta.work || {}), routine: [...wRoutine(), it] }); },
+  wWeekNav: b => { S.wWeek = Math.min(0, S.wWeek + +b.dataset.d); S.wTsOpen = true; renderWork(); },
+  wReport: () => copyText(wReportText()),
+  wReportAI: async b => { const out = $("#wRepOut"); if (!sample) { toast("كلود متاح لما تفتح الدفتر من claude.ai"); return; }
+    b.disabled = true; out.innerHTML = `<div class="thinking"><span class="pulse"></span>كلود يصيغ التقرير…</div>`;
+    try { const r = await sample(`صِغ هذا التقرير الأسبوعي كرسالة عمل رسمية مختصرة بالعربية الفصحى لمديري. لا تضف أي مهمة أو رقم غير موجود. رتبه بعناوين للمشاريع ونقاط. أعد نص الرسالة فقط.\n\n${wReportText()}`, { modelTier: "default" });
+      out.innerHTML = `<div class="w-rep" id="wRepTxt"></div><div class="row"><button class="btn sm pri" data-act="wRepCopy">انسخ</button></div>`; $("#wRepTxt").textContent = r.text || ""; }
+    catch (e) { out.innerHTML = `<p class="small" style="color:var(--danger)">${e?.code === "rate_limited" ? "كلود مشغول، جرّب بعد دقيقة." : "ما قدرت أصيغ التقرير. جرّب مرة ثانية."}</p>`; }
+    finally { b.disabled = false; } },
+  wRepCopy: () => copyText($("#wRepTxt")?.textContent || ""),
   backupSave, restoreYes, remToggle, remSync: () => syncDocReminders(true), restoreNo: () => { restoreDraft = null; $("#restoreBox").innerHTML = ""; }, pinChange,
   hub: b => { const h = HUBS.find(x => x.id === b.dataset.v); const t = lastTab[h.id] && h.tabs.some(x => x[0] === lastTab[h.id]) ? lastTab[h.id] : h.tabs[0][0]; setTab(t); },
   moneyAdd: async b => { const t = $("#moneyIn").value.trim(); if (!t) return; b.disabled = true; const es = await moneyParse(t); b.disabled = false;
@@ -3907,10 +4238,19 @@ $("#noteSearch").addEventListener("input", renderNotes);
 $("#dump").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) doParse(); });
 ["#todoNew", "#habitNew"].forEach(s => $(s).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); A[s === "#todoNew" ? "todoAdd" : "habitAdd"](); } }));
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.classList?.contains("pinIn")) pinUnlock(e.target); if (e.key === "Escape") closeSheet(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.closest?.("#wAddRow") && e.target.matches("input")) { e.preventDefault(); A.wAdd(); }
+  if (e.key === "Enter" && e.target.id === "wExitPin") A.wExit();
+  if (e.key === "Enter" && (e.target.id === "wwWho" || e.target.id === "wwFollow")) $("[data-act=wWaitSave]")?.click();
+  if (e.key === "/" && curTab === "work" && !e.target.matches("input,textarea,select")) { e.preventDefault(); $("#wTitle")?.focus(); }
+});
+document.addEventListener("toggle", e => { if (e.target.id === "wTs") S.wTsOpen = e.target.open; }, true);
+$("#workBody").addEventListener("focusout", () => setTimeout(() => { if (S.wPending && curTab === "work" && !$("#workBody").contains(document.activeElement)) renderWork(); }, 60));
 let lastDay = today();
-setInterval(() => { renderTick(); if (today() !== lastDay) { lastDay = today(); renderAll(); } }, 1000);
+setInterval(() => { renderTick(); wTick(); if (today() !== lastDay) { lastDay = today(); renderAll(); } }, 1000);
 setupDumpHighlight();
 setupSky();
+wInitFocus();
 boot();
 })();
 </script>
