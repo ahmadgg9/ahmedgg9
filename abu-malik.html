@@ -1135,7 +1135,7 @@ html.focus .sec-box{bottom:12px}
     <summary><span>النسخة الاحتياطية</span><span class="small" id="backupWhen"></span></summary>
     <div class="body sec" style="padding:12px">
       <p class="small muted" style="margin:0">نسخة من كل بيانات الدفتر في ملف واحد على جوالك: المهام والملاحظات والمالية والتمارين وغيرها. أرقام «الوصفات» تبقى مشفّرة داخل الملف ولا تنفتح إلا برقمك السري. صور وملفات الوثائق نفسها ما تدخل في الملف، تبقى محفوظة في الدفتر.</p>
-      <label class="f" id="bkPinRow" hidden>رقمك السري (يشفّر النسخة كاملة)<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="bkPin" autocomplete="off"></label>
+      <label class="f" id="bkPinRow" hidden>رقمك السري (يشفّر النسخة كاملة)<input type="password" inputmode="numeric" maxlength="32" id="bkPin" autocomplete="off"></label>
       <div class="row wrapr"><button class="btn pri" data-act="backupSave">نزّل نسخة الآن</button><label class="btn ghost" for="restoreIn">استرجع من نسخة</label></div>
       <p class="small muted" style="margin:0" id="storeUse"></p>
       <input type="file" id="restoreIn" accept="application/json,.json" hidden>
@@ -1403,6 +1403,56 @@ function writeFail(e) {
 }
 const item = id => S.items.find(x => x.id === id);
 
+/* one store snapshot -> state. Daily logs older than a year live in one document per month ("arch-YYYY-MM": {days}),
+   spread back out here so the rest of the app sees them as ordinary days; a day saved on its own wins over its archive copy. */
+const docCount = {};
+function ingest(col, docs) {
+  docCount[col] = docs.length;
+  const mine = [...pend.keys()].filter(k => k.startsWith(col + "/")).map(k => k.slice(col.length + 1));
+  if (MAPCOLS.includes(col)) {
+    const o = {}, arch = {};
+    docs.forEach(x => { if (x.id.startsWith("arch-")) { archIds[col] = archIds[col] || new Set(); archIds[col].add(x.id); Object.assign(arch, x.data?.days || {}); } else o[x.id] = x.data; });
+    for (const d in arch) if (!(d in o)) o[d] = arch[d];
+    mine.forEach(id => { const v = S[col][id]; if (v === undefined) delete o[id]; else o[id] = v; }); S[col] = o;
+  } else {
+    let list = docs.map(x => ({ ...x.data, id: x.id }));
+    if (mine.length) { list = list.filter(x => !mine.includes(x.id)); mine.forEach(id => { const v = S[col].find(x => x.id === id); if (v) list.push(v); }); }
+    S[col] = list;
+  }
+  loadedCols.add(col);
+}
+/* render once per frame however many snapshots arrive */
+let renderQueued = false;
+function scheduleRender() {
+  if (renderQueued) return; renderQueued = true;
+  const go = () => { if (!renderQueued) return; renderQueued = false; renderAll(); };
+  requestAnimationFrame(go); setTimeout(go, 60);
+}
+const ARCH_COLS = ["habitlog", "gymlog", "foodlog", "qlog", "wlog", "engdaily"], archIds = {};
+/* when the store passes 40%, fold days older than a year into one document per month: write the month, then remove its days */
+let archiving = false, archTried = false;
+function archiveSoon() { if (archTried || !base || !COLS.every(c => loadedCols.has(c))) return; archTried = true; setTimeout(() => archiveOld(false), 6000); }
+async function archiveOld(force) {
+  if (archiving || !base || !(force || storeUse().pct >= 40) || !COLS.every(c => loadedCols.has(c))) return 0;
+  archiving = true; let moved = 0;
+  try {
+    const cut = addDays(today(), -365);
+    for (const col of ARCH_COLS) {
+      const byMonth = {};
+      for (const d of Object.keys(S[col] || {})) if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d < cut && !pend.has(col + "/" + d)) (byMonth[d.slice(0, 7)] ||= []).push(d);
+      for (const [mon, days] of Object.entries(byMonth)) {
+        const id = "arch-" + mon, prev = (await base.collection(col).doc(id).get().catch(() => null))?.data?.()?.days || {};
+        const body = { days: { ...prev } }; days.forEach(d => body.days[d] = S[col][d]);
+        if (JSON.stringify(body).length > 200000) continue;
+        await base.collection(col).doc(id).set(body);
+        for (const d of days) { if (prev[d] !== undefined && !(d in S[col])) continue; await base.collection(col).doc(d).delete(); moved++; }
+      }
+    }
+    if (moved) toast(`رتّبت ${ar(moved)} سجل قديم في ملفات شهرية لتوفير المساحة`);
+  } catch (e) { } finally { archiving = false; }
+  return moved;
+}
+
 /* ---------- boot ---------- */
 async function boot() {
   renderAll();
@@ -1415,18 +1465,9 @@ async function boot() {
     db = d; base = db.doc(`data/users/${uid}/main`);
     for (const col of COLS) {
       base.collection(col).onSnapshot(snap => {
-        const mine = [...pend.keys()].filter(k => k.startsWith(col + "/")).map(k => k.slice(col.length + 1));
-        if (MAPCOLS.includes(col)) {
-          const o = {}; snap.docs.forEach(x => o[x.id] = x.data());
-          mine.forEach(id => { const v = S[col][id]; if (v === undefined) delete o[id]; else o[id] = v; }); S[col] = o;
-        } else {
-          let list = snap.docs.map(x => ({ ...x.data(), id: x.id }));
-          if (mine.length) { list = list.filter(x => !mine.includes(x.id)); mine.forEach(id => { const v = S[col].find(x => x.id === id); if (v) list.push(v); }); }
-          S[col] = list;
-        }
-        loadedCols.add(col);
+        ingest(col, snap.docs.map(x => ({ id: x.id, data: x.data() })));
         if (col === "meta") applyFocus();
-        renderAll();
+        scheduleRender();
       }, () => toast("انقطع الاتصال بالبيانات. أعد فتح الدفتر."));
     }
   } else { $("#noStore").hidden = false; applyFocus(); }
@@ -1684,27 +1725,29 @@ function localParse(raw) {
 /* ---------- adding items ---------- */
 async function addFromReview() {
   const forms = [...document.querySelectorAll("#review [data-form]")];
-  const now = Date.now();
+  const now = Date.now(), failed = [];
   for (const el of forms) {
     const i = +el.dataset.form; const src = S.review[i] || {}; const f = readForm(el);
     if (!f.title && !f.text) continue;
-    if (f.kind === "expense") { if (f.amount > 0) await addMoney([{ amount: f.amount, type: f.moneyType, scope: f.scope, cat: f.cat, note: f.title }]); continue; }
-    if (f.kind === "shop") { await addShop(f.title); continue; }
-    if (f.kind === "meal") { addMeal(f.title); continue; }
+    const keep = ok => { if (!ok) failed.push({ ...src, ...f }); };
+    if (f.kind === "expense") { if (f.amount > 0) keep(await addMoney([{ amount: f.amount, type: f.moneyType, scope: f.scope, cat: f.cat, note: f.title }])); continue; }
+    if (f.kind === "shop") { keep((await addShop(f.title)) > 0); continue; }
+    if (f.kind === "meal") { addMeal(f.title).then(ok => { if (!ok) toast("ما انحفظت الوجبة، سجّلها من «غذائي»"); }); continue; }
     if (f.kind === "note") {
       const sec = f.noteSection || "general";
       const id = newId();
-      await put("notes", id, { section: sec, project: sec === "project" ? (f.noteProject || PROJECTS[0].key) : (f.noteProject || ""), text: f.text || f.title, title: f.title, createdAt: now });
-      if (sec !== "project" && sec !== "general") enrichNote(id, sec, f.text || f.title);
+      const ok = await put("notes", id, { section: sec, project: sec === "project" ? (f.noteProject || PROJECTS[0].key) : (f.noteProject || ""), text: f.text || f.title, title: f.title, createdAt: now }); keep(ok);
+      if (ok && sec !== "project" && sec !== "general") enrichNote(id, sec, f.text || f.title);
       continue;
     }
     const id = newId();
     const doc = { kind: f.kind, title: f.title, area: f.area, branch: f.branch, size: f.size, days: f.kind === "task" ? f.days : [], createdAt: now, done: false,
       canDo: !!src.canDo, doType: src.doType || "" };
     if (f.kind === "meeting") Object.assign(doc, { date: f.date, time: f.time, duration: f.duration, location: f.location, cal: { status: "none" } });
-    await put("items", id, doc);
-    if (f.kind === "meeting" && f.date && f.time) calCreate(id, { ...doc, id });
+    const ok = await put("items", id, doc); keep(ok);
+    if (ok && f.kind === "meeting" && f.date && f.time) calCreate(id, { ...doc, id });
   }
+  if (failed.length) { S.review = failed; renderReview(); toast(`ما انحفظ ${ar(failed.length)}، بقت في القائمة. جرّب «أضف» مرة ثانية`); return; }
   S.review = null; $("#dump").value = ""; renderReview(); toast("انضافت");
 }
 
@@ -1787,7 +1830,7 @@ function sortTasks(a, b) {
   return (a.createdAt || 0) - (b.createdAt || 0);
 }
 function renderToday() {
-  renderHeader(); renderExpiryAlerts(); renderWeekly(); renderBackup(); renderReminders(); remAutoSync(); wsAuto();
+  renderHeader(); renderExpiryAlerts(); renderWeekly(); renderBackup(); renderReminders(); remAutoSync(); wsAuto(); archiveSoon();
   // running
   const r = S.items.find(x => x.active && !x.done);
   $("#running").innerHTML = r ? `<div class="running" aria-live="polite">
@@ -2046,7 +2089,7 @@ async function enrichNote(id, section, text) {
 async function saveNote() {
   const text = $("#noteText").value.trim(); if (!text) return;
   const id = newId(), sec = S.noteSec;
-  await put("notes", id, { section: sec, text, source: $("#noteSource").value.trim(), createdAt: Date.now() });
+  if (!(await put("notes", id, { section: sec, text, source: $("#noteSource").value.trim(), createdAt: Date.now() }))) return;
   $("#noteText").value = ""; $("#noteSource").value = "";
   toast("انحفظت"); if (sec !== "general") enrichNote(id, sec, text);
 }
@@ -2088,6 +2131,9 @@ function lamCard(n) {
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const KDF_IT = 600000, KDF_OLD = 310000, PIN_MIN = 8;
+const PIN_OK = v => /^\S{8,32}$/.test(v), PIN_RULE = "من ٨ إلى ٣٢ خانة: أرقام أو حروف أو الاثنين";
+/* the number pad only when the saved PIN is all digits; new PINs get the full keyboard */
+const pinIM = () => S.meta.vault?.num === false ? 'inputmode="text"' : 'inputmode="numeric"';
 async function deriveKey(pass, saltB64, it = KDF_OLD) {
   const km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey({ name: "PBKDF2", salt: unb64(saltB64), iterations: it, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
@@ -2100,11 +2146,11 @@ function lockAll() { S.vaultKey = null; S.dec = {}; S.dfields = {}; S.showPw = {
 function pinGate(t) {
   if (!base) return `<div class="banner">هذا القسم يحتاج تفتح الدفتر من claude.ai وأنت مسجّل الدخول.</div>`;
   if (!S.meta.vault) return `<div class="pin card"><h2>اختر رقماً سرياً</h2>
-    <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="pinNew1" autocomplete="off" aria-label="الرقم السري">
-    <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="pinNew2" autocomplete="off" aria-label="أعد الرقم">
+    <input type="password" maxlength="32" id="pinNew1" autocomplete="off" aria-label="الرقم السري">
+    <input type="password" maxlength="32" id="pinNew2" autocomplete="off" aria-label="أعد الرقم">
     <button class="btn pri" data-act="pinSetup">احفظ</button></div>`;
   return `<div class="pin card"><h2>الرقم السري</h2>
-    <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" class="pinIn" id="pin-${t}" autocomplete="off" aria-label="الرقم السري">
+    <input type="password" ${pinIM()} maxlength="32" class="pinIn" id="pin-${t}" autocomplete="off" aria-label="الرقم السري">
     <button class="btn pri" data-act="pinGo" data-t="${t}">افتح</button></div>`;
 }
 async function pinUnlock(inp) {
@@ -2119,11 +2165,11 @@ async function pinUnlock(inp) {
 }
 async function pinSetup() {
   const a = en($("#pinNew1").value.trim()), b = en($("#pinNew2").value.trim());
-  if (!new RegExp(`^\\d{${PIN_MIN},12}$`).test(a)) { toast("الرقم من ٨ إلى ١٢ رقم"); return; }
+  if (!PIN_OK(a)) { toast(PIN_RULE); return; }
   if (a !== b) { toast("الرقمين مو متطابقين"); return; }
   const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
   const key = await deriveKey(a, salt, KDF_IT); const chk = await enc(key, { ok: "baraka" });
-  await put("meta", "vault", { salt, ...chk, len: a.length, it: KDF_IT }); S.vaultKey = key; touchLock(); await migrateSecrets(); renderFiles(); renderKitchen();
+  await put("meta", "vault", { salt, ...chk, len: a.length, it: KDF_IT, num: /^\d+$/.test(a) }); S.vaultKey = key; touchLock(); await migrateSecrets(); renderFiles(); renderKitchen();
 }
 async function ensureDec() {
   if (!S.vaultKey) return false; let changed = false;
@@ -2490,12 +2536,12 @@ function renderKitchen() {
         <label class="f">الرقم<input type="text" id="vSecret" autocomplete="off"></label>
         <div><button class="btn pri" data-act="vaultAdd">احفظ</button></div></div></details>
       <div id="pinWarn"></div>
-      <details class="fold" id="pinFold"><summary><span>غيّر الرقم السري</span><span class="small muted">٨ أرقام أو أكثر</span></summary>
+      <details class="fold" id="pinFold"><summary><span>غيّر الرقم السري</span><span class="small muted">٨ خانات أو أكثر</span></summary>
       <div class="body sec" style="padding:12px">
         <p class="small muted" style="margin:0">ننصح تنزّل نسخة احتياطية قبل التغيير. الرقم الجديد يفتح «الوصفات» و«الوثائق».</p>
-        <label class="f">الرقم الحالي<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="pinOld" autocomplete="off"></label>
-        <label class="f">الرقم الجديد (٦ إلى ١٢ رقم)<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="pinA" autocomplete="off"></label>
-        <label class="f">أعد الرقم الجديد<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="pinB" autocomplete="off"></label>
+        <label class="f">الرقم الحالي<input type="password" ${pinIM()} maxlength="32" id="pinOld" autocomplete="off"></label>
+        <label class="f">الرقم الجديد (٨ إلى ٣٢ خانة، أرقام أو حروف)<input type="password" maxlength="32" id="pinA" autocomplete="off"></label>
+        <label class="f">أعد الرقم الجديد<input type="password" maxlength="32" id="pinB" autocomplete="off"></label>
         <div><button class="btn pri" data-act="pinChange">غيّر الرقم</button></div></div></details>`;
     $("#vSearch").addEventListener("input", renderKitchenResults);
   }
@@ -2525,7 +2571,7 @@ async function rekey(oldKey, newPin) {
   const done = [];
   try { for (const [c, id, data] of jobs) { await putStrict(c, id, data); done.push([c, id]); } }
   catch (e) { for (const [c, id, , orig] of jobs) if (done.some(x => x[0] === c && x[1] === id)) { const { id: _, ...o } = orig; try { await putStrict(c, id, o); } catch (x) { } } toast("انقطع الاتصال، رجّعت كل شي على الرقم القديم"); return false; }
-  await putStrict("meta", "vault", { salt, ...(await enc(key, { ok: "baraka" })), len: newPin.length, it: KDF_IT });
+  await putStrict("meta", "vault", { salt, ...(await enc(key, { ok: "baraka" })), len: newPin.length, it: KDF_IT, num: /^\d+$/.test(newPin) });
   S.vaultKey = key; S.dec = {}; S.dfields = {}; touchLock(); await ensureDec(); renderFiles(); renderKitchen();
   return true;
 }
@@ -2540,14 +2586,14 @@ async function migrateSecrets() {
   } finally { migrating = false; }
 }
 function pinForce(key) {
-  openSheet(`<h2>غيّر رقمك السري</h2><p class="muted" style="margin:0">رقمك الحالي قصير ويسهل كسره. اختر رقم من ${ar(PIN_MIN)} إلى ١٢ رقم، وكل أرقامك ووثائقك بتتشفّر فيه من جديد.</p>
-    <label class="f">الرقم الجديد<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="pfA" autocomplete="off"></label>
-    <label class="f">أعد الرقم الجديد<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="pfB" autocomplete="off"></label>
+  openSheet(`<h2>غيّر رقمك السري</h2><p class="muted" style="margin:0">رقمك الحالي قصير ويسهل كسره. اختر رقم سري ${PIN_RULE}، وكل أرقامك ووثائقك بتتشفّر فيه من جديد.</p>
+    <label class="f">الرقم الجديد<input type="password" maxlength="32" id="pfA" autocomplete="off"></label>
+    <label class="f">أعد الرقم الجديد<input type="password" maxlength="32" id="pfB" autocomplete="off"></label>
     <div class="row"><button class="btn pri" id="pfGo">غيّر وافتح</button><button class="btn ghost" data-act="closeSheet">لاحقاً</button></div>`, sh => {
     sh.querySelector("#pfA").focus();
     sh.querySelector("#pfGo").onclick = async e => {
       const a = en(sh.querySelector("#pfA").value.trim()), c = en(sh.querySelector("#pfB").value.trim());
-      if (!new RegExp(`^\\d{${PIN_MIN},12}$`).test(a)) { toast("الرقم من ٨ إلى ١٢ رقم"); return; }
+      if (!PIN_OK(a)) { toast(PIN_RULE); return; }
       if (a !== c) { toast("الرقمين مو متطابقين"); return; }
       e.target.disabled = true; e.target.textContent = "يشفّر…";
       const ok = await rekey(key, a); if (ok) { closeSheet(); await migrateSecrets(); toast("تغيّر الرقم السري وانفتحت"); } else { e.target.disabled = false; e.target.textContent = "غيّر وافتح"; }
@@ -2557,7 +2603,7 @@ function pinForce(key) {
 async function pinChange(b) {
   const old = en($("#pinOld").value.trim()), a = en($("#pinA").value.trim()), c = en($("#pinB").value.trim()), meta = S.meta.vault;
   if (!meta || !S.vaultKey) return;
-  if (!new RegExp(`^\\d{${PIN_MIN},12}$`).test(a)) { toast("الرقم الجديد من ٨ إلى ١٢ رقم"); return; }
+  if (!PIN_OK(a)) { toast("الجديد " + PIN_RULE); return; }
   if (a !== c) { toast("الرقمين الجديدين مو متطابقين"); return; }
   b.disabled = true; b.textContent = "يغيّر…";
   try {
@@ -3135,8 +3181,9 @@ async function saveWords() {
   const lines = raw.split(/\n+/).map(x => x.trim()).filter(Boolean).slice(0, 20);
   const source = S.engSource || "", ctx = $("#engCtx").value.trim();
   const ids = [];
-  for (const l of lines) { const id = newId(); ids.push(id); await put("words", id, { input: l, term: sample ? "" : l, source, context: ctx, enriched: sample ? false : true, createdAt: Date.now(), srs: { due: today(), interval: 0, ease: 2.5, reps: 0, lapses: 0 } }); }
-  $("#engIn").value = ""; $("#engCtx").value = "";
+  const failed = [];
+  for (const l of lines) { const id = newId(); if (await put("words", id, { input: l, term: sample ? "" : l, source, context: ctx, enriched: sample ? false : true, createdAt: Date.now(), srs: { due: today(), interval: 0, ease: 2.5, reps: 0, lapses: 0 } })) ids.push(id); else failed.push(l); }
+  $("#engIn").value = failed.join("\n"); if (!failed.length) $("#engCtx").value = "";
   toast(lines.length === 1 ? "انحفظت" : `انحفظت ${ar(lines.length)}`);
   enrichWords(ids);
 }
@@ -3622,7 +3669,7 @@ async function wFocusToggle() {
   }
   if (S.meta.vault) {
     openSheet(`<h2>الخروج من وضع العمل</h2><p class="small muted" style="margin:0">اكتب رقمك السري (نفس رقم «الوصفات»).</p>
-      <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="wExitPin" autocomplete="off" aria-label="الرقم السري">
+      <input type="password" ${pinIM()} maxlength="32" id="wExitPin" autocomplete="off" aria-label="الرقم السري">
       <div class="row"><button class="btn pri" data-act="wExit">تحقق</button><button class="btn ghost" data-act="closeSheet">إلغاء</button></div>`, b => b.querySelector("#wExitPin").focus());
   } else wExitChoices(true);
 }
@@ -3820,12 +3867,12 @@ function renderBackup() {
   const at = S.meta.backup?.at, n = at ? dayDiff(at, today()) : null;
   el.textContent = at ? (n === 0 ? "آخر نسخة: اليوم" : `آخر نسخة: قبل ${n === 1 ? "يوم" : n === 2 ? "يومين" : ar(n) + " أيام"}`) : "ما فيه نسخة بعد";
   el.style.color = !at || n > 14 ? "var(--danger)" : "var(--muted)";
-  const pr = $("#bkPinRow"); if (pr) pr.hidden = !S.meta.vault;
+  const pr = $("#bkPinRow"); if (pr) { pr.hidden = !S.meta.vault; $("#bkPin").inputMode = S.meta.vault?.num === false ? "text" : "numeric"; }
   const u = storeUse(), su = $("#storeUse");
   if (su) { su.textContent = `التخزين: ${ar(u.n.toLocaleString("en-US"))} من ${ar("25,000")} مستند (${ar(u.pct)}٪)`; su.style.color = u.pct >= 70 ? "var(--danger)" : ""; }
 }
 /* the store holds at most 25,000 documents in all; count what this notebook keeps */
-function storeUse() { let n = 0; for (const c of COLS) n += MAPCOLS.includes(c) ? Object.keys(S[c] || {}).length : (S[c] || []).length; return { n, pct: Math.round(n / 250) }; }
+function storeUse() { let n = 0; for (const c of COLS) n += c in docCount ? docCount[c] : MAPCOLS.includes(c) ? Object.keys(S[c] || {}).length : (S[c] || []).length; return { n, pct: Math.round(n / 250) }; }
 function backupData() {
   const data = {};
   for (const col of COLS) data[col] = MAPCOLS.includes(col) ? S[col] : S[col].map(x => ({ ...x }));
@@ -3867,8 +3914,9 @@ function cleanBackup(data) {
         if ("imageId" in y && !/^[A-Za-z0-9_-]{1,80}$/.test(String(y.imageId))) { delete y.imageId; dropped++; }
         if (col === "items" && !AREAS[y.area]) y.area = "pers";
         if ("reps" in y) y.reps = String(y.reps).slice(0, 20);
+        if (col === "money") { const a = +y.amount; if (!(a > 0) || !isFinite(a)) { dropped++; return null; } y.amount = a; }
         return y;
-      });
+      }).filter(Boolean);
     }
   }
   const bv = out.meta?.vault, cv = S.meta.vault;
@@ -3886,7 +3934,7 @@ async function restorePick(file) {
     if (j.enc) {
       restoreRaw = j;
       box.innerHTML = `<div class="confirm" style="border-radius:12px"><p>نسخة مشفّرة بتاريخ ${esc(String(j.at).slice(0, 10))}. اكتب الرقم السري اللي كان وقت النسخة.</p>
-        <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" id="rsPin" autocomplete="off" aria-label="الرقم السري"><button class="btn pri sm" data-act="restoreOpen">افتح النسخة</button><button class="btn ghost sm" data-act="restoreNo">إلغاء</button></div>`;
+        <input type="password" maxlength="32" id="rsPin" autocomplete="off" aria-label="الرقم السري"><button class="btn pri sm" data-act="restoreOpen">افتح النسخة</button><button class="btn ghost sm" data-act="restoreNo">إلغاء</button></div>`;
       $("#rsPin").focus(); return;
     }
     restoreShow(j.data, j.at);
@@ -4060,7 +4108,9 @@ async function moneyParse(text) {
   } catch (e) { return moneyParseLocal(text); }
 }
 async function addMoney(entries) {
-  for (const e of entries) await put("money", newId(), { ...e, date: e.date || today(), createdAt: Date.now() });
+  let ok = true;
+  for (const e of entries) { const a = +e.amount; if (!(a > 0) || !isFinite(a) || a > 1e9) continue; ok = (await put("money", newId(), { ...e, amount: a, date: e.date || today(), createdAt: Date.now() })) && ok; }
+  return ok;
 }
 function renderMoney() {
   const box = $("#moneyBody"); if (box.contains(document.activeElement) && document.activeElement.matches("input,textarea,select")) return;
@@ -4135,7 +4185,7 @@ const SHOP_CATS = ["خضار وفواكه", "لحوم ودواجن", "ألبان
 async function addShop(text) {
   const parts = text.split(/\n+|،|,|(?:\s+و\s*)(?=\S)/).map(x => x.trim()).filter(x => x.length > 1).slice(0, 40);
   const ids = [];
-  for (const p of parts) { const id = newId(); ids.push(id); await put("shop", id, { text: p, cat: "أخرى", done: false, createdAt: Date.now() }); }
+  for (const p of parts) { const id = newId(); if (await put("shop", id, { text: p, cat: "أخرى", done: false, createdAt: Date.now() })) ids.push(id); }
   if (sample && ids.length) {
     try {
       const r = await sample.json(`صنّف أغراض قائمة مشتريات سعودية. أعد JSON فقط: {"items":[{"text":"اسم الغرض منقحاً مع الكمية إن ذكرت","cat":"واحد من: ${SHOP_CATS.join("، ")}"}]} بنفس الترتيب.
@@ -4143,7 +4193,7 @@ async function addShop(text) {
       for (let i = 0; i < ids.length; i++) { const x = r.items?.[i]; if (x) await patch("shop", ids[i], { text: String(x.text || parts[i]).slice(0, 80), cat: SHOP_CATS.includes(x.cat) ? x.cat : "أخرى" }); }
     } catch (e) { }
   }
-  return parts.length;
+  return ids.length;
 }
 function renderShop() {
   const box = $("#shopBody");
@@ -4298,7 +4348,7 @@ async function addMeal(text, img) {
     } catch (e) { toast("ما قدرت أقدّر السعرات، عدّلها يدوياً"); }
   }
   const cur = S.foodlog[d] || {};
-  await put("foodlog", d, { ...cur, meals: [...(cur.meals || []), m] });
+  return put("foodlog", d, { ...cur, meals: [...(cur.meals || []), m] });
 }
 
 /* ---------- alerts (car) ---------- */
@@ -4348,7 +4398,7 @@ ${JSON.stringify(st)}
 /* ---------- render all ---------- */
 let curTab = "today";
 function renderAll() {
-  renderToday();
+  if (curTab === "today") renderToday(); else { remAutoSync(); wsAuto(); archiveSoon(); }
   if (curTab === "work") renderWork();
   if (curTab === "sec") renderSec();
   if (curTab === "projects") renderProjects();
@@ -4407,12 +4457,12 @@ const A = {
   habit: b => toggleHabit(b.dataset.id),
   habitEdit: () => { S.habitEdit = !S.habitEdit; renderHabits(); },
   habitDel: b => put("meta", "habits", { list: habitList().filter(h => h.id !== b.dataset.id) }),
-  habitAdd: () => { const v = $("#habitNew").value.trim(); if (!v) return; put("meta", "habits", { list: [...habitList(), { id: newId(), name: v }] }); $("#habitNew").value = ""; },
+  habitAdd: async () => { const v = $("#habitNew").value.trim(); if (!v) return; $("#habitNew").value = ""; if (!(await put("meta", "habits", { list: [...habitList(), { id: newId(), name: v }] }))) $("#habitNew").value = v; },
   todoAdd: async () => { const v = $("#todoNew").value.trim(); if (!v) return; $("#todoNew").value = ""; if (!(await put("items", newId(), { kind: "todo", title: v, area: "pers", done: false, createdAt: Date.now() }))) $("#todoNew").value = v; },
   tab: b => setTab(b.dataset.v),
   proj: b => { S.project = b.dataset.v; renderProjects(); scrollTo({ top: 0 }); },
   projBack: () => { S.project = null; renderProjects(); },
-  projNoteAdd: async () => { const v = $("#projNote").value.trim(); if (!v) return; $("#projNote").value = ""; await put("notes", newId(), { section: "project", project: S.project, text: v, createdAt: Date.now() }); toast("انحفظت"); },
+  projNoteAdd: async () => { const v = $("#projNote").value.trim(); if (!v) return; $("#projNote").value = ""; if (await put("notes", newId(), { section: "project", project: S.project, text: v, createdAt: Date.now() })) toast("انحفظت"); else if ($("#projNote")) $("#projNote").value = v; },
   noteDel: b => { S.confirm = "n:" + b.dataset.id; renderAll(); },
   noteDelYes: b => { S.confirm = null; del("notes", b.dataset.id); },
   noteSec: b => setNoteSec(b.dataset.v), noteSave: saveNote,
@@ -4561,7 +4611,7 @@ const A = {
   backupSave, restoreYes, restoreOpen, remToggle, remSync: () => syncDocReminders(true), wsToggle, wsSyncNow: () => wsSync(true), restoreNo: () => { restoreDraft = null; $("#restoreBox").innerHTML = ""; }, pinChange,
   hub: b => { const h = HUBS.find(x => x.id === b.dataset.v); const t = lastTab[h.id] && h.tabs.some(x => x[0] === lastTab[h.id]) ? lastTab[h.id] : h.tabs[0][0]; setTab(t); },
   moneyAdd: async b => { const t = $("#moneyIn").value.trim(); if (!t) return; b.disabled = true; const es = await moneyParse(t); b.disabled = false;
-    if (!es.length) { toast("ما لقيت مبلغ. اكتب الرقم، مثل «دفعت ٥٠ قهوة»"); return; } await addMoney(es); $("#moneyIn").value = ""; toast(`انسجل ${ar(es.length)} ${es.length === 1 ? "قيد" : "قيود"}`); },
+    if (!es.length) { toast("ما لقيت مبلغ. اكتب الرقم، مثل «دفعت ٥٠ قهوة»"); return; } if (!(await addMoney(es))) return; $("#moneyIn").value = ""; toast(`انسجل ${ar(es.length)} ${es.length === 1 ? "قيد" : "قيود"}`); },
   mManual: () => openSheet(`<h2>قيد جديد</h2><div class="sec">${moneyForm()}</div><div class="row"><button class="btn pri" data-act="mSave">احفظ</button><button class="btn ghost" data-act="closeSheet">إلغاء</button></div>`),
   mEdit: b => { const e = S.money.find(x => x.id === b.dataset.id); if (e) openSheet(`<h2>تعديل القيد</h2><div class="sec">${moneyForm(e)}</div><div class="row"><button class="btn pri" data-act="mSave" data-id="${e.id}">احفظ</button><button class="btn ghost" data-act="closeSheet">إلغاء</button></div>`); },
   mSave: async b => { const o = readMoneyForm($("#sheetBack")); if (!o) return; if (b.dataset.id) await patch("money", b.dataset.id, o); else await addMoney([o]); closeSheet(); },
@@ -4574,7 +4624,7 @@ const A = {
     const fin = steps.length > 0 && steps.every(s => s.done); if (steps.find(s => s.id === b.dataset.s)?.done) popMark("s:" + b.dataset.s);
     await patch("goals", g.id, { steps, done: fin }); if (fin && !g.done) celebrate("حققت هدفك: " + g.title); },
   stepAdd: async b => { const g = S.goals.find(x => x.id === b.dataset.g); const inp = document.querySelector(`[data-stepin="${b.dataset.g}"]`); const t = inp?.value.trim(); if (!g || !t) return; inp.value = "";
-    await patch("goals", g.id, { steps: [...(g.steps || []), { id: newId(), t, done: false }], done: false }); },
+    if (!(await patch("goals", g.id, { steps: [...(g.steps || []), { id: newId(), t, done: false }], done: false }))) { const i2 = document.querySelector(`[data-stepin="${b.dataset.g}"]`); if (i2) i2.value = t; } },
   stepTask: async b => { const g = S.goals.find(x => x.id === b.dataset.g); const st = g?.steps?.find(s => s.id === b.dataset.s); if (!st) return;
     await put("items", newId(), { kind: "task", title: st.t, area: g.area || "pers", branch: "", size: "small", days: [], done: false, createdAt: Date.now(), goal: { goalId: g.id, stepId: st.id } }); toast("انضافت لمهامك. حدّد أيامها من صفحة اليوم"); },
   goalAI: async b => { const g = S.goals.find(x => x.id === b.dataset.id); if (!g || !sample) return; b.disabled = true; b.textContent = "كلود يفكر…";
@@ -4583,7 +4633,7 @@ ${(g.steps || []).length ? `الخطوات الحالية: ${g.steps.map(s => s.
 أعد JSON فقط: {"steps":["خطوة محددة قابلة للتنفيذ في أسبوع أو أقل، تبدأ بفعل"]} من ٤ إلى ٧ خطوات. لا تخترع أرقاماً أو أسماء.`, { modelTier: "default" });
       const add = (r.steps || []).filter(Boolean).slice(0, 8).map(t => ({ id: newId(), t: String(t).slice(0, 140), done: false }));
       await patch("goals", g.id, { steps: [...(g.steps || []), ...add], done: false }); } catch (e) { toast("ما قدرت أقترح الحين"); b.disabled = false; } },
-  shopAdd: async b => { const t = $("#shopIn").value.trim(); if (!t) return; $("#shopIn").value = ""; b.disabled = true; const n = await addShop(t); b.disabled = false; toast(`انضاف ${ar(n)}`); },
+  shopAdd: async b => { const t = $("#shopIn").value.trim(); if (!t) return; b.disabled = true; const n = await addShop(t); b.disabled = false; if (n) { $("#shopIn").value = ""; toast(`انضاف ${ar(n)}`); } },
   shopToggle: b => { const x = S.shop.find(y => y.id === b.dataset.id); if (x) patch("shop", x.id, { done: !x.done }); },
   shopDel: b => del("shop", b.dataset.id),
   shopClear: async () => { for (const x of S.shop.filter(y => y.done)) await del("shop", x.id); },
@@ -4610,7 +4660,7 @@ ${(g.steps || []).length ? `الخطوات الحالية: ${g.steps.map(s => s.
   foodGoalReset: () => { const f = S.meta.food; if (f?.weight) put("meta", "food", calcFoodGoals(f.weight, f.height, f.age, f.goal)); else del("meta", "food"); },
   foodDay: b => { S.foodDay = b.dataset.v === today() ? null : b.dataset.v; renderFood(); },
   mealAdd: async b => { const t = $("#foodIn").value.trim(), img = S.foodPhoto; if (!t && !img) return; b.disabled = true; b.textContent = "يحسب…";
-    await addMeal(t, img); $("#foodIn").value = ""; S.foodPhoto = null; $("#foodImgChip").innerHTML = ""; b.disabled = false; b.textContent = "سجّل"; },
+    const ok = await addMeal(t, img); b.disabled = false; b.textContent = "سجّل"; if (ok) { $("#foodIn").value = ""; S.foodPhoto = null; $("#foodImgChip").innerHTML = ""; } },
   mealDel: async b => { const d = S.foodDay || today(), cur = S.foodlog[d] || {}; await put("foodlog", d, { ...cur, meals: (cur.meals || []).filter(m => m.id !== b.dataset.id) }); },
   mealEdit: b => { const d = S.foodDay || today(), m = (S.foodlog[d]?.meals || []).find(x => x.id === b.dataset.id); if (!m) return;
     openSheet(`<h2>تعديل الوجبة</h2><label class="f">الوجبة<input type="text" id="meT" value="${esc(m.text)}"></label>
@@ -4684,7 +4734,7 @@ renderEngSources();
 $("#foodImg").addEventListener("change", e => { const f = e.target.files?.[0]; S.foodPhoto = f || null; e.target.value = ""; $("#foodImgChip").innerHTML = f ? `<span class="chip st-today">صورة مرفقة</span>` : ""; });
 ["goalsBody", "moneyBody", "foodBody", "quranBody", "carBody"].forEach(id => $("#" + id).addEventListener("focusout", () => setTimeout(() => { if (!$("#" + id).contains(document.activeElement)) renderAll(); }, 80)));
 $("#gymBody").addEventListener("focusout", () => setTimeout(() => { if (S.gymPending && curTab === "gym") renderGym(); }, 50));
-document.addEventListener("input", e => { if (e.target.classList?.contains("pinIn") && S.meta.vault) { const v = en(e.target.value); if (/^\d+$/.test(v) && v.length === (S.meta.vault.len || 4)) pinUnlock(e.target); } });
+document.addEventListener("input", e => { if (e.target.classList?.contains("pinIn") && S.meta.vault) { const v = en(e.target.value); if (/^\S+$/.test(v) && v.length === (S.meta.vault.len || 4)) pinUnlock(e.target); } });
 document.addEventListener("pointerdown", e => { if (e.target.closest("#p-files,#p-kitchen")) touchLock(); });
 $("#noteSearch").addEventListener("input", renderNotes);
 $("#dump").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) doParse(); });
