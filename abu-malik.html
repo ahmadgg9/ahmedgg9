@@ -1,4 +1,5 @@
 <title>دفتر مهام أبو مالك</title>
+<meta name="claude:search" content="دفتر مهام شخصي بالعربي: مهام اليوم والاجتماعات والعادات والملاحظات والوثائق في مكان واحد. تضيف مهمة وتحدد أيامها وتأشر عليها لما تخلص، ويرسل الاجتماعات والتذكيرات لتقويم جوجل. يشبه تطبيقات قوائم المهام والمخططات اليومية.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1762,7 +1763,7 @@ function sortTasks(a, b) {
   return (a.createdAt || 0) - (b.createdAt || 0);
 }
 function renderToday() {
-  renderHeader(); renderExpiryAlerts(); renderWeekly(); renderBackup(); renderReminders(); remAutoSync();
+  renderHeader(); renderExpiryAlerts(); renderWeekly(); renderBackup(); renderReminders(); remAutoSync(); wsAuto();
   // running
   const r = S.items.find(x => x.active && !x.done);
   $("#running").innerHTML = r ? `<div class="running" aria-live="polite">
@@ -3603,7 +3604,97 @@ function renderReminders(force) {
       R.docs ? `<button class="btn sm ghost" style="margin-top:6px" data-act="remSync">زامن الآن</button>` : "")}
     ${row("daily", "تذكير مسائي كل يوم", "يذكّرك تقفّل عاداتك وتشوف مهام بكرة", R.daily?.on,
       R.daily?.on ? `<div class="small muted">الساعة ${fmtTime(R.daily.time)}</div>` : `<label class="f" style="margin-top:6px;max-width:150px">الوقت<input type="time" id="remTime" value="${esc(R.daily?.time || "21:00")}"></label>`)}
-    ${row("weekly", "المراجعة الأسبوعية", "كل خميس ٨ مساءً: راجع أسبوعك ونزّل نسخة احتياطية", R.weekly?.on)}`;
+    ${row("weekly", "المراجعة الأسبوعية", "كل خميس ٨ مساءً: راجع أسبوعك ونزّل نسخة احتياطية", R.weekly?.on)}
+    ${wsRow()}`;
+}
+/* ---------- iPhone widget: open tasks, work tasks and expiries go to Google Calendar as private all-day events ---------- */
+const WS_TAG = "دفتري·ودجت";
+function wsDesired() {
+  const td = today(), from = addDays(td, -30), to = addDays(td, 30), out = {};
+  const add = (k, date, summary, kind) => { if (summary) out[k] = { date, summary: String(summary).trim().slice(0, 200), kind }; };
+  S.items.filter(x => (x.kind === "task" || x.kind === "todo") && !x.done && (x.days || []).length).forEach(t => {
+    const fut = [...new Set(t.days)].sort().filter(d => d >= td && d <= to);
+    if (fut.length) fut.forEach(d => add(`t:${t.id}:${d}`, d, t.title, "مهمة"));
+    else if (taskStatus(t).k === "late") add(`t:${t.id}:${td}`, td, t.title, "متأخرة");
+  });
+  S.wtasks.filter(t => !t.done && t.status !== "wait" && t.date && t.date >= from && t.date <= to)
+    .forEach(t => add(`w:${t.id}:${t.date}`, t.date, t.title, "عمل"));
+  S.files.filter(f => f.expiry && f.expiry >= td && f.expiry <= addDays(td, 90) && f.alertDone !== f.expiry)
+    .forEach(f => add(`f:${f.id}:${f.expiry}`, f.expiry, "ينتهي: " + f.name, "انتهاء"));
+  S.subs.filter(s => s.end && s.end >= td && s.end <= addDays(td, 60) && s.alertDone !== s.end)
+    .forEach(s => add(`s:${s.id}:${s.end}`, s.end, "ينتهي اشتراك " + s.name, "اشتراك"));
+  return out;
+}
+async function wsDrop(k, rec) {
+  try {
+    if (rec.e) { await mcp.callTool(CAL, "delete_event", { eventId: rec.e }); return true; }
+    const d = k.split(":")[2];
+    const r = await mcp.callTool(CAL, "list_events", { startTime: `${d}T00:00:00`, endTime: `${addDays(d, 1)}T00:00:00`, fullText: k, pageSize: 10 });
+    const p = r.payload ?? r.structuredContent ?? (() => { try { return JSON.parse(r.content?.[0]?.text || "{}"); } catch (e) { return {}; } })();
+    for (const ev of (p?.events || [])) if (ev.id && String(ev.description || "").includes(k)) await mcp.callTool(CAL, "delete_event", { eventId: ev.id });
+    return true;
+  } catch (e) {
+    const m = String(e?.message || e || "");
+    if (/404|410|not ?found|deleted/i.test(m)) return true;
+    throw e;
+  }
+}
+let wsBusy = false, wsTimer = null, wsFailed = false, wsAgain = false;
+function wsOn() { return !!mcp && !(S.meta.wsync || {}).off; }
+function wsAuto() {
+  if (!wsOn() || wsFailed || !["items", "wtasks", "files", "subs", "meta"].every(c => loadedCols.has(c))) return;
+  clearTimeout(wsTimer); wsTimer = setTimeout(() => wsSync(false), 4000);
+}
+async function wsSync(manual) {
+  if (!mcp || (S.meta.wsync || {}).off) return;
+  if (wsBusy) { wsAgain = true; return; }
+  if (manual) wsFailed = false; else if (wsFailed) return;
+  wsBusy = true;
+  const W = S.meta.wsync || {}, have = { ...(W.map || {}) }, want = wsDesired();
+  let made = 0, gone = 0;
+  const save = () => put("meta", "wsync", { ...W, off: false, map: have, at: Date.now() });
+  try {
+    for (const k of Object.keys(have)) {
+      if (want[k] && want[k].summary === have[k].s) continue;
+      await wsDrop(k, have[k]); delete have[k]; gone++;
+    }
+    for (const [k, w] of Object.entries(want)) {
+      if (have[k]) continue;
+      const r = await mcp.callTool(CAL, "create_event", {
+        summary: w.summary, allDay: true, startTime: `${w.date}T00:00:00`, endTime: `${addDays(w.date, 1)}T00:00:00`,
+        description: `${WS_TAG} · ${w.kind} · ref ${k}`, visibility: "private", availability: "AVAILABILITY_FREE",
+        colorId: w.kind === "انتهاء" || w.kind === "اشتراك" ? "11" : "5", useDefaultReminders: false,
+      });
+      have[k] = { e: findEventId(r.payload ?? r.structuredContent ?? r.content?.[0]?.text) || "", s: w.summary }; made++;
+      if (made % 8 === 0) await save();
+    }
+    if (manual) toast(made || gone ? `الودجت: انضاف ${ar(made)} وانشال ${ar(gone)}` : "الودجت محدّث");
+  } catch (e) { wsFailed = true; if (manual) toast(calErr(e)); }
+  finally {
+    if (made || gone || !W.map) await save();
+    wsBusy = false; renderReminders(true);
+    if (wsAgain) { wsAgain = false; wsAuto(); }
+  }
+}
+async function wsToggle(b) {
+  if (!mcp) { toast("الودجت يحتاج تفتح الدفتر من claude.ai وتقويم جوجل مربوط"); return; }
+  const W = S.meta.wsync || {}; b.disabled = true;
+  try {
+    if (!W.off) {
+      wsBusy = true;
+      const have = { ...(W.map || {}) };
+      for (const k of Object.keys(have)) { try { await wsDrop(k, have[k]); delete have[k]; } catch (e) { } }
+      await put("meta", "wsync", { ...W, off: true, map: have, at: Date.now() });
+      toast(Object.keys(have).length ? "توقف الودجت، وبعض الأحداث احذفها يدوياً" : "توقف الودجت وانشالت أحداثه من التقويم");
+    } else { await put("meta", "wsync", { ...W, off: false }); wsBusy = false; await wsSync(true); }
+  } finally { wsBusy = false; b.disabled = false; renderReminders(true); }
+}
+function wsRow() {
+  const W = S.meta.wsync || {}, on = !W.off, n = Object.keys(W.map || {}).length;
+  return `<div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--line)">
+    <div class="grow"><b>ودجت الآيفون</b><div class="small muted">مهامك اللي لها يوم، ومهام العمل، وانتهاء الوثائق والاشتراكات تنزل في تقويم جوجل كأحداث خاصة طول اليوم، وتنشال لما تخلصها. ودجت Claude يقرأها من التقويم.${on && n ? ` في التقويم الآن: ${ar(n)}` : ""}</div>
+    ${on ? `<button class="btn sm ghost" style="margin-top:6px" data-act="wsSyncNow">زامن الآن</button>` : ""}</div>
+    <button class="btn sm ${on ? "pri" : "ghost"}" data-act="wsToggle">${on ? "مفعّل ✓" : "شغّل"}</button></div>`;
 }
 let remAuto = false;
 function remAutoSync() {
@@ -4298,7 +4389,7 @@ const A = {
     catch (e) { out.innerHTML = `<p class="small" style="color:var(--danger)">${e?.code === "rate_limited" ? "كلود مشغول، جرّب بعد دقيقة." : "ما قدرت أصيغ التقرير. جرّب مرة ثانية."}</p>`; }
     finally { b.disabled = false; } },
   wRepCopy: () => copyText($("#wRepTxt")?.textContent || ""),
-  backupSave, restoreYes, remToggle, remSync: () => syncDocReminders(true), restoreNo: () => { restoreDraft = null; $("#restoreBox").innerHTML = ""; }, pinChange,
+  backupSave, restoreYes, remToggle, remSync: () => syncDocReminders(true), wsToggle, wsSyncNow: () => wsSync(true), restoreNo: () => { restoreDraft = null; $("#restoreBox").innerHTML = ""; }, pinChange,
   hub: b => { const h = HUBS.find(x => x.id === b.dataset.v); const t = lastTab[h.id] && h.tabs.some(x => x[0] === lastTab[h.id]) ? lastTab[h.id] : h.tabs[0][0]; setTab(t); },
   moneyAdd: async b => { const t = $("#moneyIn").value.trim(); if (!t) return; b.disabled = true; const es = await moneyParse(t); b.disabled = false;
     if (!es.length) { toast("ما لقيت مبلغ. اكتب الرقم، مثل «دفعت ٥٠ قهوة»"); return; } await addMoney(es); $("#moneyIn").value = ""; toast(`انسجل ${ar(es.length)} ${es.length === 1 ? "قيد" : "قيود"}`); },
